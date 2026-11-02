@@ -1,0 +1,73 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ExtractedDealEvaluation",
+  "description": "Schemat struktury wyjściowej z modelu LLM (Structured Outputs)",
+  "type": "object",
+  "properties": {
+    "deal_title": {
+      "type": "string"
+    },
+    "service": {
+      "type": "string",
+      "description": "Nazwa usługi AI, np. ChatGPT, Claude, Perplexity, Google Gemini"
+    },
+    "nominal_price": {
+      "type": "string",
+      "description": "Cena regularna z walutą, np. 960 PLN"
+    },
+    "promo_price": {
+      "type": "string",
+      "description": "Cena promocyjna z walutą, np. 0 PLN"
+    },
+    "discount_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "duration_months": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "deal_type": {
+      "type": "string",
+      "enum": [
+        "price_error",
+        "regional_pricing",
+        "bundle",
+        "partnership",
+        "educational",
+        "cloud_credit"
+      ]
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "risk_level": {
+      "type": "string",
+      "enum": ["low", "medium", "high"]
+    },
+    "deal_score": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "summary": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "deal_title",
+    "service",
+    "nominal_price",
+    "promo_price",
+    "discount_pct",
+    "deal_type",
+    "risk_level",
+    "deal_score",
+    "summary"
+  ]
+}
+

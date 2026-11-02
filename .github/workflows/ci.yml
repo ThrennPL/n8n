@@ -1,0 +1,27 @@
+name: SDLC & GitOps Quality Gate
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  audit-and-security:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Secrets Sanitizer
+        run: |
+          powershell -File tools/security/sanitize-workflow.ps1
+
+      - name: Build Index & Validate Traceability
+        run: |
+          powershell -File tools/indexer/build-index.ps1
+
+      - name: Run LLM Prompt Eval
+        run: |
+          powershell -File tools/testing/run-tests.ps1
+

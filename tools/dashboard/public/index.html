@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Deals Radar - Panel Operatorski</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8' }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans">
+  <!-- Pasek nawigacyjny -->
+  <header class="bg-slate-800/90 backdrop-blur border-b border-slate-700 sticky top-0 z-20 px-6 py-3.5 flex items-center justify-between">
+    <div class="flex items-center space-x-3">
+      <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center font-bold text-xl shadow-lg shadow-blue-500/30">
+        🎯
+      </div>
+      <div>
+        <h1 class="text-lg font-bold tracking-tight text-white flex items-center space-x-2">
+          <span>Deals Radar Dashboard</span>
+          <span class="text-xs bg-blue-500/20 text-blue-300 font-normal px-2 py-0.5 rounded-full border border-blue-500/30">v1.1.0</span>
+        </h1>
+        <p class="text-xs text-slate-400">Proces <span class="font-mono text-blue-400">proc_001_deals_radar</span> • PostgreSQL • LM Studio (Qwen 2.5)</p>
+      </div>
+    </div>
+    <div class="flex items-center space-x-3">
+      <button id="btn-ingest" onclick="triggerIngestion()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-semibold flex items-center space-x-2 transition shadow shadow-emerald-600/30">
+        <span>⚡ Uruchom Ingestię</span>
+      </button>
+      <button id="btn-eval-batch" onclick="triggerBatchEval()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-semibold flex items-center space-x-2 transition shadow shadow-blue-600/30">
+        <span>🧠 Oceń partię (LM Studio)</span>
+      </button>
+      <button id="btn-router" onclick="triggerRouter()" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-semibold flex items-center space-x-2 transition shadow shadow-indigo-600/30">
+        <span>🚀 Uruchom Router</span>
+      </button>
+      <button onclick="loadData()" class="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-200 transition" title="Odśwież dane">
+        🔄
+      </button>
+    </div>
+  </header>
+
+  <!-- Zawartość główna -->
+  <main class="flex-1 p-6 max-w-7xl w-full mx-auto space-y-6">
+    <!-- Statystyki / KPI -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-4" id="stats-container">
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between cursor-pointer hover:border-slate-500 transition" onclick="filterByQuickStatus('')">
+        <div>
+          <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Wszystkie Okazje</p>
+          <p class="text-2xl font-bold mt-1 text-white" id="stat-total">-</p>
+        </div>
+        <div class="w-10 h-10 rounded-lg bg-slate-700/50 flex items-center justify-center text-lg">📦</div>
+      </div>
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between cursor-pointer hover:border-amber-500 transition" onclick="filterByQuickStatus('NEW')">
+        <div>
+          <p class="text-xs text-amber-400 uppercase tracking-wider font-semibold">Oczekujące (NEW)</p>
+          <p class="text-2xl font-bold mt-1 text-amber-300" id="stat-new">-</p>
+        </div>
+        <div class="w-10 h-10 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center text-lg">⏳</div>
+      </div>
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between cursor-pointer hover:border-blue-500 transition" onclick="filterByQuickStatus('EVALUATED')">
+        <div>
+          <p class="text-xs text-blue-400 uppercase tracking-wider font-semibold">Ocenione (EVALUATED)</p>
+          <p class="text-2xl font-bold mt-1 text-blue-300" id="stat-evaluated">-</p>
+        </div>
+        <div class="w-10 h-10 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center text-lg">🧠</div>
+      </div>
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between cursor-pointer hover:border-emerald-500 transition" onclick="filterByQuickStatus('NOTIFIED')">
+        <div>
+          <p class="text-xs text-emerald-400 uppercase tracking-wider font-semibold">Wysłane Alertem (NOTIFIED)</p>
+          <p class="text-2xl font-bold mt-1 text-emerald-300" id="stat-notified">-</p>
+        </div>
+        <div class="w-10 h-10 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-lg">🚀</div>
+      </div>
+    </section>
+
+    <!-- Pasek filtrów, wyszukiwania i akcji masowych -->
+    <section class="bg-slate-800 border border-slate-700 rounded-xl p-4 space-y-3">
+      <div class="flex flex-wrap gap-3 items-center justify-between">
+        <div class="flex flex-wrap gap-3 items-center flex-1">
+          <!-- Wyszukiwarka -->
+          <div class="relative min-w-[240px] flex-1 max-w-md">
+            <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400 text-sm">🔍</span>
+            <input type="text" id="search-input" oninput="onSearchInput()" placeholder="Szukaj w tytule oferty..." class="w-full bg-slate-900 border border-slate-700 rounded-lg pl-9 pr-3 py-1.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500">
+          </div>
+
+          <!-- Filtry -->
+          <div>
+            <select id="filter-status" onchange="currentPage = 1; loadData()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-blue-500">
+              <option value="">Wszystkie statusy</option>
+              <option value="NEW">NEW (Oczekujące)</option>
+              <option value="EVALUATED">EVALUATED (Ocenione)</option>
+              <option value="NOTIFIED">NOTIFIED (Wysłane)</option>
+              <option value="IGNORED">IGNORED (Pominięte)</option>
+            </select>
+          </div>
+          <div>
+            <select id="filter-source" onchange="currentPage = 1; loadData()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-blue-500">
+              <option value="">Wszystkie źródła</option>
+              <option value="pepper">🇵🇱 Pepper.pl</option>
+              <option value="mydealz">🇩🇪 MyDealz.de</option>
+              <option value="hotukdeals">🇬🇧 HotUKDeals</option>
+              <option value="reddit">🌐 Reddit</option>
+            </select>
+          </div>
+          <div>
+            <select id="filter-score" onchange="currentPage = 1; loadData()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-blue-500">
+              <option value="">Dowolny score</option>
+              <option value="80">🔥 Score &ge; 80 (Pilne / Okazje)</option>
+              <option value="50">👍 Score &ge; 50 (Dobre)</option>
+            </select>
+          </div>
+          <div>
+            <select id="sort-select" onchange="currentPage = 1; loadData()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-blue-500">
+              <option value="id-desc">Najnowsze (ID malejąco)</option>
+              <option value="score-desc">Najwyższy Deal Score</option>
+              <option value="id-asc">Najstarsze (ID rosnąco)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Wybór limitu na stronę -->
+        <div class="flex items-center space-x-2 text-xs text-slate-400">
+          <span>Na stronę:</span>
+          <select id="limit-select" onchange="currentPage = 1; loadData()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200">
+            <option value="25" selected>25</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Pasek akcji masowych (pojawia się po zaznaczeniu checkboxów) -->
+      <div id="bulk-bar" class="hidden bg-blue-950/60 border border-blue-500/30 rounded-lg px-4 py-2 flex items-center justify-between text-xs text-blue-200 animate-fadeIn">
+        <div class="flex items-center space-x-2">
+          <span>Zaznaczono:</span>
+          <span id="selected-count" class="font-bold text-white px-2 py-0.5 rounded bg-blue-600">0</span>
+          <span>ofert</span>
+        </div>
+        <div class="flex items-center space-x-2">
+          <button onclick="bulkEvaluateSelected()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded font-semibold transition">
+            🧠 Oceń zaznaczone
+          </button>
+          <button onclick="bulkChangeStatus('IGNORED')" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded transition">
+            🗑️ Oznacz jako IGNORED
+          </button>
+          <button onclick="bulkChangeStatus('NEW')" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded transition">
+            🔄 Zresetuj do NEW
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tabela ofert -->
+    <section class="bg-slate-800 border border-slate-700 rounded-xl overflow-hidden shadow">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm text-slate-300">
+          <thead class="bg-slate-900/60 text-xs uppercase text-slate-400 border-b border-slate-700">
+            <tr>
+              <th class="py-3 px-3 w-10 text-center">
+                <input type="checkbox" id="select-all-cb" onchange="toggleSelectAll(this.checked)" class="rounded bg-slate-900 border-slate-700 text-blue-600 focus:ring-0">
+              </th>
+              <th class="py-3 px-3 w-14">ID</th>
+              <th class="py-3 px-3 w-28">Źródło</th>
+              <th class="py-3 px-4">Tytuł oferty</th>
+              <th class="py-3 px-3 w-28 text-center">Deal Score</th>
+              <th class="py-3 px-3 w-32 text-center">Status</th>
+              <th class="py-3 px-4 w-44 text-right">Akcje</th>
+            </tr>
+          </thead>
+          <tbody id="deals-table-body" class="divide-y divide-slate-700/60">
+            <tr>
+              <td colspan="7" class="py-8 text-center text-slate-500">Ładowanie danych z bazy...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pasek paginacji (Stronicowanie) -->
+      <div class="bg-slate-900/60 border-t border-slate-700 px-4 py-3 flex flex-wrap items-center justify-between text-xs text-slate-400 gap-3">
+        <div>
+          Pokazano <span id="page-range" class="font-semibold text-slate-200">-</span> z <span id="total-count" class="font-semibold text-slate-200">-</span> ofert
+        </div>
+        <div class="flex items-center space-x-1" id="pagination-controls">
+          <!-- Generowane dynamicznie -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Podglądu AI -->
+  <div id="ai-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 shadow-2xl relative space-y-4">
+      <button onclick="closeModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl">&times;</button>
+      <div class="flex items-center space-x-3">
+        <span class="text-2xl">🧠</span>
+        <div>
+          <h3 class="text-lg font-bold text-white" id="modal-title">Analiza AI (Qwen 2.5)</h3>
+          <p class="text-xs text-slate-400" id="modal-deal-info">-</p>
+        </div>
+      </div>
+      <div class="bg-slate-900 rounded-xl p-4 border border-slate-700/80 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-400 uppercase">Deal Score:</span>
+          <span id="modal-score" class="font-bold text-base px-2.5 py-0.5 rounded-full">-</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-400 uppercase">Typ Okazji:</span>
+          <span id="modal-type" class="font-mono text-sm text-blue-400">-</span>
+        </div>
+        <div>
+          <p class="text-xs text-slate-400 uppercase mb-1">Podsumowanie analityka AI:</p>
+          <p id="modal-summary" class="text-sm text-slate-200 leading-relaxed bg-slate-800/60 p-3 rounded-lg border border-slate-700/40">-</p>
+        </div>
+        <div>
+          <p class="text-xs text-slate-400 uppercase mb-1">Kluczowe czynniki (Key Factors):</p>
+          <ul id="modal-factors" class="list-disc list-inside text-xs text-slate-300 space-y-1"></ul>
+        </div>
+      </div>
+      <div class="flex justify-end">
+        <button onclick="closeModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm text-white transition">Zamknij</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="fixed bottom-6 right-6 bg-slate-800 border border-slate-700 text-white px-4 py-3 rounded-xl shadow-2xl transition-all duration-300 opacity-0 translate-y-4 pointer-events-none z-50 text-sm flex items-center space-x-2">
+    <span id="toast-icon">ℹ️</span>
+    <span id="toast-msg">Komunikat</span>
+  </div>
+
+  <script>
+    const API_BASE = window.location.protocol === 'file:' ? 'http://localhost:8080' : '';
+    let currentPage = 1;
+    let currentTotalPages = 1;
+    let selectedIds = new Set();
+    let currentDealsList = [];
+    let searchDebounceTimeout = null;
+
+    function showToast(msg, icon = 'ℹ️') {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-msg').innerText = msg;
+      document.getElementById('toast-icon').innerText = icon;
+      toast.classList.remove('opacity-0', 'translate-y-4', 'pointer-events-none');
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-4', 'pointer-events-none');
+      }, 3500);
+    }
+
+    function onSearchInput() {
+      clearTimeout(searchDebounceTimeout);
+      searchDebounceTimeout = setTimeout(() => {
+        currentPage = 1;
+        loadData();
+      }, 350);
+    }
+
+    function filterByQuickStatus(status) {
+      document.getElementById('filter-status').value = status;
+      currentPage = 1;
+      loadData();
+    }
+
+    async function loadData() {
+      const status = document.getElementById('filter-status').value;
+      const source = document.getElementById('filter-source').value;
+      const score = document.getElementById('filter-score').value;
+      const search = document.getElementById('search-input').value;
+      const limit = parseInt(document.getElementById('limit-select').value);
+      
+      const sortVal = document.getElementById('sort-select').value;
+      const [sortBy, sortOrder] = sortVal.split('-');
+
+      try {
+        // Pobranie statystyk KPI
+        const statsRes = await fetch(`${API_BASE}/api/stats`);
+        const stats = await statsRes.json();
+        document.getElementById('stat-total').innerText = stats.total || 0;
+        document.getElementById('stat-new').innerText = stats.new || 0;
+        document.getElementById('stat-evaluated').innerText = stats.evaluated || 0;
+        document.getElementById('stat-notified').innerText = stats.notified || 0;
+
+        // Pobranie ofert z paginacją
+        const params = new URLSearchParams({
+          status,
+          source,
+          min_score: score,
+          search,
+          page: currentPage,
+          limit,
+          sort_by: sortBy,
+          sort_order: sortOrder
+        });
+
+        const dealsRes = await fetch(`${API_BASE}/api/deals?` + params.toString());
+        const responseData = await dealsRes.json();
+        
+        currentDealsList = responseData.data || [];
+        const pagination = responseData.pagination || { total: 0, page: 1, limit: 25, totalPages: 1 };
+        
+        currentTotalPages = pagination.totalPages;
+        currentPage = pagination.page;
+
+        // Aktualizacja informacji o stronicowaniu
+        const total = pagination.total;
+        const start = total === 0 ? 0 : (currentPage - 1) * limit + 1;
+        const end = Math.min(currentPage * limit, total);
+        document.getElementById('page-range').innerText = `${start}–${end}`;
+        document.getElementById('total-count').innerText = total;
+
+        renderPagination(pagination);
+
+        // Render tabeli
+        const tbody = document.getElementById('deals-table-body');
+        if (currentDealsList.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-500">Brak ofert spełniających wybrane kryteria filtrów.</td></tr>';
+          updateBulkBar();
+          return;
+        }
+
+        tbody.innerHTML = currentDealsList.map(d => {
+          const isSelected = selectedIds.has(d.id);
+          const sourceBadge = getSourceBadge(d.source);
+          const statusBadge = getStatusBadge(d.status);
+          const scoreBadge = getScoreBadge(d.deal_score);
+
+          return `
+            <tr class="hover:bg-slate-700/30 transition ${isSelected ? 'bg-blue-950/20' : ''}">
+              <td class="py-3 px-3 text-center">
+                <input type="checkbox" onchange="toggleItemSelect(${d.id}, this.checked)" ${isSelected ? 'checked' : ''} class="rounded bg-slate-900 border-slate-700 text-blue-600 focus:ring-0">
+              </td>
+              <td class="py-3 px-3 font-mono text-xs text-slate-400">#${d.id}</td>
+              <td class="py-3 px-3">${sourceBadge}</td>
+              <td class="py-3 px-4 font-medium">
+                <a href="${d.url}" target="_blank" class="hover:text-blue-400 transition flex items-center space-x-1 group">
+                  <span class="line-clamp-1">${escapeHtml(d.title)}</span>
+                  <span class="text-xs text-slate-500 group-hover:text-blue-400">↗</span>
+                </a>
+              </td>
+              <td class="py-3 px-3 text-center">${scoreBadge}</td>
+              <td class="py-3 px-3 text-center">${statusBadge}</td>
+              <td class="py-3 px-4 text-right space-x-1.5">
+                ${d.status === 'NEW' ? `
+                  <button onclick="evaluateDeal(${d.id})" class="px-2.5 py-1 bg-blue-600/80 hover:bg-blue-600 text-white rounded text-xs font-semibold transition">
+                    🧠 Oceń
+                  </button>
+                ` : ''}
+                ${d.extracted_data ? `
+                  <button onclick="openModalById(${d.id})" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded text-xs transition">
+                    ℹ️ Analiza
+                  </button>
+                ` : ''}
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        updateBulkBar();
+
+      } catch (err) {
+        showToast('Błąd pobierania danych: ' + err.message, '❌');
+      }
+    }
+
+    function renderPagination(p) {
+      const container = document.getElementById('pagination-controls');
+      const { page, totalPages } = p;
+      
+      let html = '';
+      
+      // Przycisk poprzednia
+      html += `
+        <button onclick="changePage(${page - 1})" ${page <= 1 ? 'disabled class="px-2.5 py-1 text-slate-600 cursor-not-allowed"' : 'class="px-2.5 py-1 text-slate-300 hover:bg-slate-800 rounded transition"'}>
+          &laquo; Poprzednia
+        </button>
+      `;
+
+      // Numery stron (z zakresem wokół bieżącej)
+      const startP = Math.max(1, page - 2);
+      const endP = Math.min(totalPages, page + 2);
+
+      if (startP > 1) {
+        html += `<button onclick="changePage(1)" class="px-2.5 py-1 text-slate-300 hover:bg-slate-800 rounded">1</button>`;
+        if (startP > 2) html += `<span class="px-1 text-slate-600">...</span>`;
+      }
+
+      for (let i = startP; i <= endP; i++) {
+        if (i === page) {
+          html += `<button class="px-2.5 py-1 bg-blue-600 text-white font-bold rounded">${i}</button>`;
+        } else {
+          html += `<button onclick="changePage(${i})" class="px-2.5 py-1 text-slate-300 hover:bg-slate-800 rounded">${i}</button>`;
+        }
+      }
+
+      if (endP < totalPages) {
+        if (endP < totalPages - 1) html += `<span class="px-1 text-slate-600">...</span>`;
+        html += `<button onclick="changePage(${totalPages})" class="px-2.5 py-1 text-slate-300 hover:bg-slate-800 rounded">${totalPages}</button>`;
+      }
+
+      // Przycisk następna
+      html += `
+        <button onclick="changePage(${page + 1})" ${page >= totalPages ? 'disabled class="px-2.5 py-1 text-slate-600 cursor-not-allowed"' : 'class="px-2.5 py-1 text-slate-300 hover:bg-slate-800 rounded transition"'}>
+          Następna &raquo;
+        </button>
+      `;
+
+      container.innerHTML = html;
+    }
+
+    function changePage(newPage) {
+      if (newPage < 1 || newPage > currentTotalPages) return;
+      currentPage = newPage;
+      loadData();
+    }
+
+    function toggleSelectAll(checked) {
+      if (checked) {
+        currentDealsList.forEach(d => selectedIds.add(d.id));
+      } else {
+        selectedIds.clear();
+      }
+      loadData();
+    }
+
+    function toggleItemSelect(id, checked) {
+      if (checked) selectedIds.add(id);
+      else selectedIds.delete(id);
+      updateBulkBar();
+    }
+
+    function updateBulkBar() {
+      const bulkBar = document.getElementById('bulk-bar');
+      const countEl = document.getElementById('selected-count');
+      const selectAllCb = document.getElementById('select-all-cb');
+
+      countEl.innerText = selectedIds.size;
+      if (selectedIds.size > 0) {
+        bulkBar.classList.remove('hidden');
+      } else {
+        bulkBar.classList.add('hidden');
+      }
+
+      const allOnPageSelected = currentDealsList.length > 0 && currentDealsList.every(d => selectedIds.has(d.id));
+      selectAllCb.checked = allOnPageSelected;
+    }
+
+    async function bulkEvaluateSelected() {
+      if (selectedIds.size === 0) return;
+      const ids = Array.from(selectedIds);
+      showToast(`Wysyłanie ${ids.length} ofert do analizy w LM Studio...`, '⏳');
+
+      try {
+        const res = await fetch(`${API_BASE}/api/actions/bulk-evaluate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids })
+        });
+        const data = await res.json();
+        showToast(`Zakończono! Oceniono ${data.processed || 0} ofert.`, '🎉');
+        selectedIds.clear();
+        await loadData();
+      } catch (e) {
+        showToast('Błąd masowej oceny: ' + e.message, '❌');
+      }
+    }
+
+    async function bulkChangeStatus(newStatus) {
+      if (selectedIds.size === 0) return;
+      const ids = Array.from(selectedIds);
+      try {
+        const res = await fetch(`${API_BASE}/api/actions/bulk-status`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids, status: newStatus })
+        });
+        const data = await res.json();
+        showToast(`Zaktualizowano status ${data.count} ofert na ${newStatus}!`, '✅');
+        selectedIds.clear();
+        await loadData();
+      } catch (e) {
+        showToast('Błąd zmiany statusu: ' + e.message, '❌');
+      }
+    }
+
+    function getSourceBadge(source) {
+      const map = {
+        pepper: '<span class="px-2 py-0.5 rounded text-xs bg-red-500/20 text-red-300 font-semibold border border-red-500/30">🇵🇱 Pepper</span>',
+        mydealz: '<span class="px-2 py-0.5 rounded text-xs bg-orange-500/20 text-orange-300 font-semibold border border-orange-500/30">🇩🇪 MyDealz</span>',
+        hotukdeals: '<span class="px-2 py-0.5 rounded text-xs bg-sky-500/20 text-sky-300 font-semibold border border-sky-500/30">🇬🇧 HUKD</span>',
+        reddit: '<span class="px-2 py-0.5 rounded text-xs bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30">🌐 Reddit</span>'
+      };
+      return map[source] || `<span class="px-2 py-0.5 rounded text-xs bg-slate-700 text-slate-300">${source}</span>`;
+    }
+
+    function getStatusBadge(status) {
+      const map = {
+        NEW: '<span class="px-2 py-0.5 rounded-full text-xs bg-amber-500/20 text-amber-300 font-semibold">NEW</span>',
+        EVALUATED: '<span class="px-2 py-0.5 rounded-full text-xs bg-blue-500/20 text-blue-300 font-semibold">EVALUATED</span>',
+        NOTIFIED: '<span class="px-2 py-0.5 rounded-full text-xs bg-emerald-500/20 text-emerald-300 font-semibold">NOTIFIED</span>',
+        IGNORED: '<span class="px-2 py-0.5 rounded-full text-xs bg-slate-700 text-slate-400">IGNORED</span>'
+      };
+      return map[status] || status;
+    }
+
+    function getScoreBadge(score) {
+      if (!score && score !== 0) return '<span class="text-xs text-slate-500">-</span>';
+      if (score >= 80) return `<span class="px-2 py-0.5 rounded text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">${score}/100 🔥</span>`;
+      if (score >= 50) return `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/40">${score}/100</span>`;
+      return `<span class="px-2 py-0.5 rounded text-xs text-slate-400 bg-slate-700/50">${score}/100</span>`;
+    }
+
+    function escapeHtml(text) {
+      if (!text) return '';
+      return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    async function triggerIngestion() {
+      const btn = document.getElementById('btn-ingest');
+      btn.disabled = true;
+      btn.classList.add('opacity-50');
+      showToast('Uruchamianie natychmiastowej ingestii feedów...', '⏳');
+
+      try {
+        const res = await fetch(`${API_BASE}/api/actions/ingest`, { method: 'POST' });
+        const data = await res.json();
+        showToast(`Ingestia zakończona! Dodano ${data.inserted || 0} nowych unikalnych okazji.`, '✅');
+        await loadData();
+      } catch (err) {
+        showToast('Błąd ingestii: ' + err.message, '❌');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-50');
+      }
+    }
+
+    async function triggerRouter() {
+      const btn = document.getElementById('btn-router');
+      btn.disabled = true;
+      btn.classList.add('opacity-50');
+      showToast('Wyzwalanie Workflow C (Notification Router)...', '⏳');
+
+      try {
+        const res = await fetch(`${API_BASE}/api/actions/route`, { method: 'POST' });
+        const data = await res.json();
+        showToast('Workflow C uruchomiony pomyślnie!', '🚀');
+        setTimeout(loadData, 2000);
+      } catch (err) {
+        showToast('Błąd uruchamiania routera: ' + err.message, '❌');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-50');
+      }
+    }
+
+    async function evaluateDeal(id) {
+      showToast(`Wysyłanie oferty #${id} do analizy w LM Studio...`, '⏳');
+      try {
+        const res = await fetch(`${API_BASE}/api/actions/evaluate/${id}`, { method: 'POST' });
+        const data = await res.json();
+        showToast(`Ocena gotowa! Score: ${data.deal_score}/100 (${data.deal_type})`, '🧠');
+        await loadData();
+      } catch (err) {
+        showToast('Błąd oceny LLM: ' + err.message, '❌');
+      }
+    }
+
+    async function triggerBatchEval() {
+      const btn = document.getElementById('btn-eval-batch');
+      btn.disabled = true;
+      btn.classList.add('opacity-50');
+      showToast('Wysyłanie partii ofert do LM Studio (Qwen 2.5)...', '⏳');
+
+      try {
+        const res = await fetch(`${API_BASE}/api/actions/evaluate-batch`, { method: 'POST' });
+        const data = await res.json();
+        showToast(`Oceniono ${data.processed || 0} ofert!`, '🎉');
+        await loadData();
+      } catch (err) {
+        showToast('Błąd batch eval: ' + err.message, '❌');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-50');
+      }
+    }
+
+    async function triggerRouter() {
+      const btn = document.getElementById('btn-router');
+      btn.disabled = true;
+      btn.classList.add('opacity-50');
+      showToast('Wyzwalanie Workflow C (Notification Router)...', '⏳');
+
+      try {
+        const res = await fetch(`${API_BASE}/api/actions/route`, { method: 'POST' });
+        const data = await res.json();
+        showToast('Workflow C uruchomiony pomyślnie!', '🚀');
+        setTimeout(loadData, 2000);
+      } catch (err) {
+        showToast('Błąd uruchamiania routera: ' + err.message, '❌');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-50');
+      }
+    }
+
+    function openModalById(id) {
+      const deal = currentDealsList.find(x => x.id === id);
+      if (!deal) return;
+      const ext = typeof deal.extracted_data === 'string' ? JSON.parse(deal.extracted_data) : (deal.extracted_data || {});
+      document.getElementById('modal-title').innerText = deal.title;
+      document.getElementById('modal-deal-info').innerText = `#${deal.id} • Źródło: ${deal.source} • Status: ${deal.status}`;
+      
+      const score = deal.deal_score !== null && deal.deal_score !== undefined ? deal.deal_score : (ext.deal_score || 0);
+      const scoreEl = document.getElementById('modal-score');
+      scoreEl.innerText = `${score}/100`;
+      scoreEl.className = 'font-bold text-sm px-2.5 py-0.5 rounded-full ' + (score >= 80 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-blue-500/20 text-blue-300');
+
+      document.getElementById('modal-type').innerText = deal.deal_type || ext.deal_type || 'other';
+      document.getElementById('modal-summary').innerText = ext.summary_pl || 'Brak opisu.';
+
+      const factorsList = document.getElementById('modal-factors');
+      factorsList.innerHTML = (ext.key_factors || []).map(f => `<li>${escapeHtml(f)}</li>`).join('');
+
+      document.getElementById('ai-modal').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('ai-modal').classList.add('hidden');
+    }
+
+    loadData();
+    setInterval(loadData, 30000);
+  </script>
+</body>
+</html>

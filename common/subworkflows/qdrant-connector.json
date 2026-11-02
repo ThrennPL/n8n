@@ -1,0 +1,55 @@
+{
+  "name": "Qdrant Vector Connector Subworkflow",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            { "name": "collection_name" },
+            { "name": "vector" },
+            { "name": "limit" }
+          ]
+        }
+      },
+      "id": "q1-subworkflow-input",
+      "name": "Subworkflow Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.QDRANT_BASE_URL || 'http://localhost:6333' }}/collections/{{ $json.collection_name }}/points/search",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"vector\": {{ JSON.stringify($json.vector) }},\n  \"limit\": {{ $json.limit || 5 }},\n  \"with_payload\": true\n}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "q2-qdrant-search",
+      "name": "Qdrant Search Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300]
+    }
+  ],
+  "connections": {
+    "Subworkflow Input": {
+      "main": [
+        [
+          {
+            "node": "Qdrant Search Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
+

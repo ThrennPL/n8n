@@ -1,0 +1,61 @@
+{
+  "name": "Global Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "e1-error-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Standaryzacja payloadu błędu n8n\nconst errorData = $json.execution || {};\nconst workflowData = $json.workflow || {};\n\nreturn [{\n  json: {\n    timestamp: new Date().toISOString(),\n    workflow_id: workflowData.id || 'unknown',\n    workflow_name: workflowData.name || 'unknown',\n    execution_id: errorData.id || 'unknown',\n    error_message: errorData.error?.message || 'Nieznany błąd wykonania',\n    last_node_executed: errorData.lastNodeExecuted || 'unknown',\n    mode: errorData.mode || 'unknown'\n  }\n}];"
+      },
+      "id": "e2-format-error",
+      "name": "Format Error Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "e3-log-console",
+      "name": "Log to Console / Store",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [650, 300]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Payload": {
+      "main": [
+        [
+          {
+            "node": "Log to Console / Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
+

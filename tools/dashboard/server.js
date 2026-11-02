@@ -1,0 +1,444 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { Pool } = require('pg');
+
+const PORT = process.env.PORT || 8080;
+const LM_STUDIO_URL = process.env.LM_STUDIO_URL || 'http://localhost:1234';
+
+const pool = new Pool({
+  host: process.env.PG_HOST || 'localhost',
+  port: parseInt(process.env.PG_PORT || '5432'),
+  database: process.env.PG_DATABASE || 'deals_radar',
+  user: process.env.PG_USER || 'n8n_deals',
+  password: process.env.PG_PASSWORD || '',
+  max: 10
+});
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      try {
+        resolve(body ? JSON.parse(body) : {});
+      } catch (e) {
+        reject(e);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function normalizeUrl(rawUrl) {
+  if (!rawUrl) return '';
+  try {
+    const parsed = new URL(rawUrl.trim());
+    parsed.protocol = 'https:';
+    parsed.hash = '';
+    const trackingParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'ref', 'aff_id', 'fbclid', 'gclid'];
+    trackingParams.forEach(p => parsed.searchParams.delete(p));
+    let clean = parsed.toString().toLowerCase();
+    if (clean.endsWith('/')) clean = clean.slice(0, -1);
+    return clean;
+  } catch (e) {
+    return rawUrl.trim().toLowerCase();
+  }
+}
+
+function detectSource(url) {
+  if (!url) return 'unknown';
+  if (url.includes('pepper.pl')) return 'pepper';
+  if (url.includes('mydealz.de')) return 'mydealz';
+  if (url.includes('hotukdeals.com')) return 'hotukdeals';
+  if (url.includes('reddit.com')) return 'reddit';
+  return 'other';
+}
+
+async function evaluateDealWithLLM(deal) {
+  const rawPayload = typeof deal.raw_payload === 'string' ? JSON.parse(deal.raw_payload) : (deal.raw_payload || {});
+  const description = (rawPayload.description || rawPayload.selftext || '').slice(0, 3000);
+  
+  const systemPrompt = `Jesteś rygorystycznym analitykiem okazji zakupowych dla radaru technologicznego (Deals Radar).
+Twój cel: wyłapywanie wyłącznie wartościowych okazji z branży TECH/AI oraz autentycznych, spektakularnych błędów cenowych (price error).
+
+KATEGORYZACJA DOMENOWA:
+1. TARGET TECH:
+   - Sztuczna Inteligencja (AI): subskrypcje (ChatGPT, Claude, Perplexity), kredyty API (OpenAI, Anthropic, AWS, GCP), licencje developerskie.
+   - Sprzęt IT i Gaming: karty graficzne (GPU), procesory (CPU), dyski SSD, pamięci RAM, konsole, laptopy, monitory, elektronika użytkowa.
+2. OFF-TOPIC (Śmieci dla radaru):
+   - Odzież, obuwie, tekstylia (np. buty Puma, kurtki, skarpetki).
+   - Zabawki dla dzieci, gry planszowe (np. lalki Barbie, drewniane kuchnie, maskotki).
+   - Chemia gospodarcza, artykuły spożywcze, kosmetyki, karma dla zwierząt, zwykłe narzędzia warsztatowe, meble, patelnie.
+
+ZASADY PUNKTACJI DEAL_SCORE (1-100) I TYPU:
+- OFERTY OFF-TOPIC: ZAWSZE otrzymują deal_score: 1-5 oraz deal_type: "irrelevant". Wyjątek: ewidentny błąd cenowy >90% (np. pralka za 10 zł z powodu awarii bazy). Zwykłe promocje 20-50% na buty czy zabawki to ZAWSZE deal_score: 1 i "irrelevant"!
+- ZWYKŁE PROMOCJE TO NIE PRICE ERROR: Obniżka 20%, 30% czy 50% to normalna przecena handlowa. "price_error" wolno ustawić WYŁĄCZNIE wtedy, gdy cena jest absurdalnie zaniżona przez ewidentną pomyłkę człowieka lub awarię systemu sklepowego (obniżka rzędu >80-95% lub cena 0 zł).
+- TECH HARDWARE / SOFTWARE:
+  - 80-100: Rewelacyjna okazja na pożądany sprzęt IT/AI (obniżka >50% lub błąd cenowy).
+  - 50-79: Dobra, solidna przecena na sprzęt IT / gaming / usługi cyfrowe.
+  - 1-49: Słaba oferta, przestarzały sprzęt, mały rabat, brak korzyści.
+
+Zwróć WYŁĄCZNIE obiekt JSON w formacie:
+{
+  "category": "ai_software" | "hardware_it" | "off_topic",
+  "deal_score": number,
+  "deal_type": "price_error" | "hardware_discount" | "cloud_credit" | "bundle" | "irrelevant" | "other",
+  "is_price_error": boolean,
+  "sentiment": "positive" | "neutral" | "negative",
+  "summary_pl": "zwięzłe, merytoryczne podsumowanie po polsku (1-2 zdania)",
+  "key_factors": ["czynnik 1", "czynnik 2"],
+  "estimated_risk": "low" | "medium" | "high"
+}`;
+
+  const userPrompt = `Przeanalizuj ofertę:\nŹródło: ${deal.source}\nTytuł: ${deal.title}\nOpis:\n${description}`;
+
+  const res = await fetch(`${LM_STUDIO_URL}/v1/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'qwen2.5-7b-instruct-1m',
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt }
+      ],
+      temperature: 0.0
+    }),
+    signal: AbortSignal.timeout(45000)
+  });
+
+  if (!res.ok) {
+    throw new Error(`LM Studio HTTP ${res.status}: ${res.statusText}`);
+  }
+
+  const jsonRes = await res.json();
+  const rawContent = jsonRes.choices[0].message.content;
+  
+  let extracted = null;
+  try {
+    const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
+    const cleanJson = jsonMatch ? jsonMatch[0] : rawContent.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    extracted = JSON.parse(cleanJson);
+  } catch (err) {
+    extracted = {
+      category: 'off_topic',
+      deal_score: 50,
+      deal_type: 'other',
+      sentiment: 'neutral',
+      summary_pl: 'Błąd automatycznego parsowania odpowiedzi AI.',
+      key_factors: ['Wymagana ręczna weryfikacja'],
+      is_price_error: false,
+      estimated_risk: 'medium'
+    };
+  }
+
+  let score = Math.max(1, Math.min(100, parseInt(extracted.deal_score) || 50));
+  let dealType = extracted.deal_type || 'other';
+
+  // Guardrail programistyczny
+  if (extracted.category === 'off_topic' && !extracted.is_price_error) {
+    score = 1;
+    dealType = 'irrelevant';
+  }
+
+  await pool.query(
+    `UPDATE deals SET deal_score = $1, deal_type = $2, extracted_data = $3, status = 'EVALUATED', evaluated_at = NOW() WHERE id = $4`,
+    [score, dealType, JSON.stringify(extracted), deal.id]
+  );
+
+  return { id: deal.id, deal_score: score, deal_type: dealType, extracted_data: extracted };
+}
+
+function parseRssItems(xmlText) {
+  const items = [];
+  const itemRegex = /<item[\s\S]*?<\/item>/gi;
+  const matches = xmlText.match(itemRegex) || [];
+
+  for (const m of matches) {
+    const titleMatch = m.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i);
+    const linkMatch = m.match(/<link>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/link>/i);
+    const descMatch = m.match(/<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/i);
+    const dateMatch = m.match(/<pubDate>([\s\S]*?)<\/pubDate>/i);
+
+    if (titleMatch && linkMatch) {
+      items.push({
+        title: titleMatch[1].trim(),
+        link: linkMatch[1].trim(),
+        description: descMatch ? descMatch[1].replace(/<[^>]+>/g, '').trim() : '',
+        pubDate: dateMatch ? dateMatch[1].trim() : ''
+      });
+    }
+  }
+  return items;
+}
+
+const server = http.createServer(async (req, res) => {
+  const parsedUrl = new URL(req.url, `http://${req.headers.host}`);
+  const pathname = parsedUrl.pathname;
+  const method = req.method;
+
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+  if (method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  try {
+    // 1. STATYSTYKI
+    if (method === 'GET' && pathname === '/api/stats') {
+      const q = `
+        SELECT 
+          count(*) as total,
+          count(*) FILTER (WHERE status = 'NEW') as new,
+          count(*) FILTER (WHERE status = 'EVALUATED') as evaluated,
+          count(*) FILTER (WHERE status = 'NOTIFIED') as notified,
+          count(*) FILTER (WHERE status = 'IGNORED') as ignored
+        FROM deals;
+      `;
+      const result = await pool.query(q);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(result.rows[0]));
+      return;
+    }
+
+    // 2. LISTA OFERT ZE STRONICOWANIEM, WYSZUKIWANIEM I SORTOWANIEM
+    if (method === 'GET' && pathname === '/api/deals') {
+      const status = parsedUrl.searchParams.get('status');
+      const source = parsedUrl.searchParams.get('source');
+      const minScore = parsedUrl.searchParams.get('min_score');
+      const search = parsedUrl.searchParams.get('search');
+      
+      const page = Math.max(1, parseInt(parsedUrl.searchParams.get('page') || '1'));
+      const limit = Math.max(1, Math.min(100, parseInt(parsedUrl.searchParams.get('limit') || '25')));
+      const offset = (page - 1) * limit;
+
+      const sortBy = parsedUrl.searchParams.get('sort_by') === 'score' ? 'deal_score' : 'id';
+      const sortOrder = parsedUrl.searchParams.get('sort_order') === 'asc' ? 'ASC' : 'DESC';
+
+      const conditions = [];
+      const values = [];
+
+      if (status) {
+        values.push(status);
+        conditions.push(`status = $${values.length}`);
+      }
+      if (source) {
+        values.push(source);
+        conditions.push(`source = $${values.length}`);
+      }
+      if (minScore) {
+        values.push(parseInt(minScore));
+        conditions.push(`deal_score >= $${values.length}`);
+      }
+      if (search && search.trim()) {
+        values.push(`%${search.trim()}%`);
+        conditions.push(`title ILIKE $${values.length}`);
+      }
+
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+      
+      // Zapytanie zliczające
+      const countRes = await pool.query(`SELECT count(*) as total FROM deals ${whereClause}`, values);
+      const total = parseInt(countRes.rows[0].total);
+      const totalPages = Math.ceil(total / limit) || 1;
+
+      // Zapytanie o dane z LIMIT i OFFSET
+      const dataValues = [...values, limit, offset];
+      const q = `
+        SELECT id, source, title, url, status, deal_score, deal_type, extracted_data, created_at, evaluated_at 
+        FROM deals 
+        ${whereClause} 
+        ORDER BY ${sortBy} ${sortOrder} NULLS LAST, id DESC
+        LIMIT $${dataValues.length - 1} OFFSET $${dataValues.length};
+      `;
+
+      const result = await pool.query(q, dataValues);
+      
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({
+        data: result.rows,
+        pagination: {
+          total,
+          page,
+          limit,
+          totalPages
+        }
+      }));
+      return;
+    }
+
+    // 3. NATYCHMIASTOWA INGESTIA
+    if (method === 'POST' && pathname === '/api/actions/ingest') {
+      const sources = [
+        { url: 'https://www.pepper.pl/rss/nowe' },
+        { url: 'https://www.mydealz.de/rss' },
+        { url: 'https://www.hotukdeals.com/rss' },
+        { url: 'https://www.reddit.com/r/buildapcsales/new.rss' }
+      ];
+
+      const browserHeaders = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+      };
+
+      let totalInserted = 0;
+
+      for (const s of sources) {
+        try {
+          const fetchRes = await fetch(s.url, { headers: browserHeaders, signal: AbortSignal.timeout(10000) });
+          if (!fetchRes.ok) continue;
+          const xmlText = await fetchRes.text();
+          const items = parseRssItems(xmlText);
+
+          for (const item of items) {
+            const canonUrl = normalizeUrl(item.link);
+            if (!canonUrl) continue;
+            const srcName = detectSource(canonUrl);
+
+            const insertRes = await pool.query(`
+              INSERT INTO deals (canonical_url_hash, source, title, url, raw_payload, status)
+              VALUES (encode(sha256($1::bytea), 'hex'), $2, $3, $1, $4, 'NEW')
+              ON CONFLICT (canonical_url_hash) DO NOTHING
+              RETURNING id;
+            `, [canonUrl, srcName, item.title, JSON.stringify(item)]);
+
+            if (insertRes.rowCount > 0) {
+              totalInserted++;
+            }
+          }
+        } catch (e) {
+          console.error(`Błąd pobierania ${s.url}:`, e.message);
+        }
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: true, inserted: totalInserted }));
+      return;
+    }
+
+    // 4. OCENA JEDNEJ OFERTY PRZEZ LM STUDIO
+    if (method === 'POST' && pathname.startsWith('/api/actions/evaluate/')) {
+      const id = parseInt(pathname.split('/').pop());
+      const dealRes = await pool.query('SELECT * FROM deals WHERE id = $1', [id]);
+      if (dealRes.rows.length === 0) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Nie znaleziono oferty' }));
+        return;
+      }
+
+      const evalResult = await evaluateDealWithLLM(dealRes.rows[0]);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(evalResult));
+      return;
+    }
+
+    // 5. MASOWA OCENA WYBRANYCH ID
+    if (method === 'POST' && pathname === '/api/actions/bulk-evaluate') {
+      const body = await readJsonBody(req);
+      const ids = Array.isArray(body.ids) ? body.ids : [];
+      
+      let processed = 0;
+      for (const id of ids) {
+        try {
+          const dealRes = await pool.query('SELECT * FROM deals WHERE id = $1', [id]);
+          if (dealRes.rows.length > 0) {
+            await evaluateDealWithLLM(dealRes.rows[0]);
+            processed++;
+          }
+        } catch (e) {
+          console.error(`Błąd bulk eval dla ID ${id}:`, e.message);
+        }
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: true, processed }));
+      return;
+    }
+
+    // 6. MASOWA ZMIANA STATUSU (np. IGNORED / NEW)
+    if (method === 'POST' && pathname === '/api/actions/bulk-status') {
+      const body = await readJsonBody(req);
+      const ids = Array.isArray(body.ids) ? body.ids : [];
+      const newStatus = body.status || 'IGNORED';
+
+      if (ids.length > 0) {
+        await pool.query('UPDATE deals SET status = $1 WHERE id = ANY($2)', [newStatus, ids]);
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: true, count: ids.length, status: newStatus }));
+      return;
+    }
+
+    // 7. OCENA PARTII KOLEJNYCH 5 NOWYCH OFERT
+    if (method === 'POST' && pathname === '/api/actions/evaluate-batch') {
+      const dealsRes = await pool.query("SELECT * FROM deals WHERE status = 'NEW' ORDER BY id ASC LIMIT 5");
+      let count = 0;
+      for (const d of dealsRes.rows) {
+        try {
+          await evaluateDealWithLLM(d);
+          count++;
+        } catch (e) {
+          console.error(`Błąd oceny oferty #${d.id}:`, e.message);
+        }
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: true, processed: count }));
+      return;
+    }
+
+    // 8. WYZWOLENIE ROUTERA POWIADOMIEŃ W N8N (WORKFLOW C)
+    if (method === 'POST' && pathname === '/api/actions/route') {
+      let n8nMsg = 'Triggered';
+      try {
+        const n8nRes = await fetch('http://127.0.0.1:5678/webhook/trigger-router', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        const n8nData = await n8nRes.json();
+        n8nMsg = n8nData.message || 'OK';
+      } catch (err) {
+        console.error('Błąd wywołania routera n8n:', err.message);
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: true, message: n8nMsg }));
+      return;
+    }
+
+    // 8. SERWOWANIE PLIKÓW STATYCZNYCH
+    let filePath = path.join(__dirname, 'public', pathname === '/' ? 'index.html' : pathname);
+    if (!fs.existsSync(filePath)) {
+      filePath = path.join(__dirname, 'public', 'index.html');
+    }
+
+    const ext = path.extname(filePath);
+    const contentTypeMap = {
+      '.html': 'text/html; charset=utf-8',
+      '.css': 'text/css',
+      '.js': 'application/javascript',
+      '.json': 'application/json',
+      '.png': 'image/png'
+    };
+
+    const content = fs.readFileSync(filePath);
+    res.writeHead(200, { 'Content-Type': contentTypeMap[ext] || 'text/plain' });
+    res.end(content);
+
+  } catch (error) {
+    console.error('Server error:', error);
+    res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ error: error.message }));
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`==========================================================`);
+  console.log(` [DEALS RADAR DASHBOARD] Serwer aktywny na http://localhost:${PORT}`);
+  console.log(`==========================================================`);
+});

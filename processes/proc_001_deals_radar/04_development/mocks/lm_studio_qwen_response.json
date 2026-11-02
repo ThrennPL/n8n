@@ -1,0 +1,22 @@
+{
+  "id": "chatcmpl-mock-1793565515",
+  "object": "chat.completion",
+  "created": 1793565515,
+  "model": "qwen2.5-7b-instruct-1m",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\n  \"deal_score\": 95,\n  \"deal_type\": \"price_error\",\n  \"sentiment\": \"positive\",\n  \"summary_pl\": \"Ewidentny błąd cenowy w oficjalnym sklepie na dysk SSD Samsung 990 PRO 2TB w cenie 149 zł zamiast 750 zł. Użytkownicy potwierdzają otrzymanie potwierdzeń zamówień.\",\n  \"key_factors\": [\n    \"80% obniżka względem ceny rynkowej\",\n    \"Wysokie prawdopodobieństwo anulacji lub szybkiej realizacji\",\n    \"Potwierdzone zakupy przez wielu użytkowników w komentarzach\"\n  ],\n  \"is_price_error\": true,\n  \"estimated_risk\": \"high\"\n}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1250,
+    "completion_tokens": 180,
+    "total_tokens": 1430
+  }
+}
+

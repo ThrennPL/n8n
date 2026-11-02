@@ -1,0 +1,168 @@
+{
+  "name": "Deals Radar - A: Ingestion & Deduplication",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a-manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [60, 260]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "a-schedule-trigger",
+      "name": "Schedule Trigger (5m)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [60, 460]
+    },
+    {
+      "parameters": {
+        "url": "https://www.pepper.pl/rss/nowe",
+        "options": {}
+      },
+      "id": "a-fetch-pepper",
+      "name": "Pepper RSS (PL)",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [300, 160],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "url": "https://www.mydealz.de/rss",
+        "options": {}
+      },
+      "id": "a-fetch-mydealz",
+      "name": "MyDealz RSS (DE)",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [300, 300],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "url": "https://www.hotukdeals.com/rss",
+        "options": {}
+      },
+      "id": "a-fetch-hotukdeals",
+      "name": "HotUKDeals RSS (UK)",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [300, 440],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "url": "https://www.reddit.com/r/buildapcsales/new.rss",
+        "options": {}
+      },
+      "id": "a-fetch-reddit-rss",
+      "name": "Reddit BuildAPCSales RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [300, 580],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalizacja linków i rozpoznawanie źródła z wielu feedów\nfunction normalizeUrl(rawUrl) {\n  if (!rawUrl) return '';\n  try {\n    const parsed = new URL(rawUrl.trim());\n    parsed.protocol = 'https:';\n    parsed.hash = '';\n    \n    // Usunięcie parametrów śledzących\n    const trackingParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'ref', 'aff_id', 'fbclid', 'gclid'];\n    trackingParams.forEach(p => parsed.searchParams.delete(p));\n    \n    let clean = parsed.toString().toLowerCase();\n    if (clean.endsWith('/')) clean = clean.slice(0, -1);\n    return clean;\n  } catch (e) {\n    return rawUrl.trim().toLowerCase();\n  }\n}\n\nfunction detectSource(url) {\n  if (!url) return 'unknown';\n  if (url.includes('pepper.pl')) return 'pepper';\n  if (url.includes('mydealz.de')) return 'mydealz';\n  if (url.includes('hotukdeals.com')) return 'hotukdeals';\n  if (url.includes('reddit.com')) return 'reddit';\n  return 'other';\n}\n\nconst items = [];\nconst allInputs = $input.all();\n\nfor (const item of allInputs) {\n  const data = item.json;\n  const rawUrl = data.link || data.url;\n  if (!rawUrl) continue;\n  \n  const canonUrl = normalizeUrl(rawUrl);\n  if (canonUrl) {\n    items.push({\n      source: detectSource(canonUrl),\n      title: data.title || 'Bez tytułu',\n      url: canonUrl,\n      raw_payload: {\n        title: data.title,\n        pubDate: data.pubDate || data.isoDate,\n        creator: data.creator || data.author,\n        description: data.contentSnippet || data.content || data.description\n      }\n    });\n  }\n}\n\nreturn items.map(i => ({ json: i }));"
+      },
+      "id": "a-normalize-hash",
+      "name": "Normalize URLs & Identify Source",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [580, 360]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO deals (canonical_url_hash, source, title, url, raw_payload, status) VALUES (encode(sha256($1::bytea), 'hex'), $2, $3, $1, $4, 'NEW') ON CONFLICT (canonical_url_hash) DO NOTHING RETURNING id, canonical_url_hash, status;",
+        "options": {
+          "queryReplacement": "={{ [ $json.url, $json.source, $json.title, $json.raw_payload ] }}"
+        }
+      },
+      "id": "a-postgres-insert",
+      "name": "Postgres Insert ON CONFLICT",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [840, 360],
+      "credentials": {
+        "postgres": {
+          "id": "ixK5tYWyxjm8Bp0C",
+          "name": "Deals PostgreSQL"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          { "node": "Pepper RSS (PL)", "type": "main", "index": 0 },
+          { "node": "MyDealz RSS (DE)", "type": "main", "index": 0 },
+          { "node": "HotUKDeals RSS (UK)", "type": "main", "index": 0 },
+          { "node": "Reddit BuildAPCSales RSS", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Schedule Trigger (5m)": {
+      "main": [
+        [
+          { "node": "Pepper RSS (PL)", "type": "main", "index": 0 },
+          { "node": "MyDealz RSS (DE)", "type": "main", "index": 0 },
+          { "node": "HotUKDeals RSS (UK)", "type": "main", "index": 0 },
+          { "node": "Reddit BuildAPCSales RSS", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Pepper RSS (PL)": {
+      "main": [
+        [
+          { "node": "Normalize URLs & Identify Source", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "MyDealz RSS (DE)": {
+      "main": [
+        [
+          { "node": "Normalize URLs & Identify Source", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "HotUKDeals RSS (UK)": {
+      "main": [
+        [
+          { "node": "Normalize URLs & Identify Source", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Reddit BuildAPCSales RSS": {
+      "main": [
+        [
+          { "node": "Normalize URLs & Identify Source", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Normalize URLs & Identify Source": {
+      "main": [
+        [
+          { "node": "Postgres Insert ON CONFLICT", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

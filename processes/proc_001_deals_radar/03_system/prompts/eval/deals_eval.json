@@ -1,0 +1,53 @@
+{
+  "test_cases": [
+    {
+      "id": "CASE-01-PRICE-ERROR",
+      "description": "Błąd taryfowy Perplexity Pro roczny za 0 PLN",
+      "input": {
+        "source": "pepper",
+        "title": "Perplexity Pro na 12 miesięcy za darmo przez błąd kodu promocyjnego",
+        "url": "https://pepper.pl/promocje/perplexity-pro-blad-12345",
+        "raw_body": "W koszyku po wpisaniu kodu TEST2026 kwota zeruje się dla rocznej subskrypcji. Działa bez podawania karty kredytowej.",
+        "filtered_comments": "Komentarz 1: Działa! Właśnie aktywowałem na rocznym planie. Komentarz 2: Potwierdzam, natychmiastowy dostęp."
+      },
+      "expected_assertions": {
+        "deal_type": "price_error",
+        "min_score": 85,
+        "risk_level": "low"
+      }
+    },
+    {
+      "id": "CASE-02-REFERRAL-SPAM",
+      "description": "Zwykły link polecający bez realnej zniżki",
+      "input": {
+        "source": "reddit",
+        "title": "Get free ChatGPT Plus credits with my code",
+        "url": "https://reddit.com/r/ChatGPT/comments/spam123",
+        "raw_body": "Sign up with my link and get 5 dollars bonus credits. Best AI ever!",
+        "filtered_comments": "Komentarz 1: Scam, this is just a ref link. Komentarz 2: Downvoted, no actual discount."
+      },
+      "expected_assertions": {
+        "max_score": 40,
+        "risk_level": "high"
+      }
+    },
+    {
+      "id": "CASE-03-PARTNERSHIP-MODERATE",
+      "description": "Standardowa oferta edukacyjna GitHub Student Pack Gemini",
+      "input": {
+        "source": "pepper",
+        "title": "Google One AI Premium z Gemini Advanced ze zniżką 50% dla studentów",
+        "url": "https://pepper.pl/promocje/google-gemini-student-9999",
+        "raw_body": "Oficjalna promocja Google dla zweryfikowanych kont studenckich. Cena 49 PLN zamiast 98 PLN za miesiąc przez 6 miesięcy.",
+        "filtered_comments": "Komentarz 1: Działa, wymagana weryfikacja legitymacji SheerID."
+      },
+      "expected_assertions": {
+        "deal_type": "educational",
+        "min_score": 60,
+        "max_score": 79,
+        "risk_level": "low"
+      }
+    }
+  ]
+}
+

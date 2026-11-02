@@ -1,0 +1,51 @@
+# Dependency directories
+node_modules/
+tools/dashboard/node_modules/
+jspm_packages/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+*.env
+!*.env.example
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# Operating System Files
+Thumbs.db
+Desktop.ini
+.DS_Store
+.Spotlight-V100
+.Trashes
+
+# IDE / Editor configuration
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# Testing & Scratch
+scratch/
+tmp/
+*.tmp
+coverage/
+
+# Temporary n8n backups / dumps
+*.bak
+dump.sql
+

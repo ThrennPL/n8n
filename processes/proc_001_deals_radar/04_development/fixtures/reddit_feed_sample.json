@@ -1,0 +1,38 @@
+{
+  "kind": "Listing",
+  "data": {
+    "after": "t3_sample",
+    "dist": 2,
+    "children": [
+      {
+        "kind": "t3",
+        "data": {
+          "id": "1abcde",
+          "title": "[BuildAPCSales] AMD Ryzen 7 7800X3D CPU $249.99 (Price error at checkout with code AMD50)",
+          "selftext": "Microcenter online glitched, code AMD50 stacks on top of the discount. Validated working right now, got shipping confirmation.",
+          "author": "deal_hunter_pro",
+          "score": 450,
+          "num_comments": 128,
+          "permalink": "/r/buildapcsales/comments/1abcde/buildapcsales_amd_ryzen_7_7800x3d_cpu_24999/?utm_source=share&utm_medium=web2x&context=3",
+          "url": "https://www.reddit.com/r/buildapcsales/comments/1abcde/buildapcsales_amd_ryzen_7_7800x3d_cpu_24999/",
+          "created_utc": 1793565000
+        }
+      },
+      {
+        "kind": "t3",
+        "data": {
+          "id": "2bcdef",
+          "title": "[Amazon] Logitech MX Master 3S Wireless Mouse - $69.99 ($30 off)",
+          "selftext": "All-time low for the pale grey version on Amazon US.",
+          "author": "gadget_lover",
+          "score": 85,
+          "num_comments": 22,
+          "permalink": "/r/buildapcsales/comments/2bcdef/amazon_logitech_mx_master_3s_wireless_mouse_6999/",
+          "url": "https://www.reddit.com/r/buildapcsales/comments/2bcdef/amazon_logitech_mx_master_3s_wireless_mouse_6999/",
+          "created_utc": 1793562000
+        }
+      }
+    ]
+  }
+}
+

@@ -1,0 +1,228 @@
+{
+  "name": "Deals Radar - B: LLM Evaluation",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "b-manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [60, 200]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "b-schedule-trigger",
+      "name": "Schedule Trigger (5m)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [60, 400]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, canonical_url_hash, source, title, url, raw_payload FROM deals WHERE status = 'NEW' ORDER BY created_at ASC LIMIT 5;",
+        "options": {}
+      },
+      "id": "b-postgres-fetch-new",
+      "name": "Fetch NEW Deals",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [320, 300],
+      "credentials": {
+        "postgres": {
+          "id": "ixK5tYWyxjm8Bp0C",
+          "name": "Deals PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "b-if-has-deals",
+      "name": "Has Deals to Process?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [540, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Przygotowanie promptów dla LM Studio Qwen 2.5 dla wszystkich pobranych ofert\nconst systemPrompt = `Jesteś rygorystycznym analitykiem okazji zakupowych dla radaru technologicznego (Deals Radar).\\nTwój cel: wyłapywanie wyłącznie wartościowych okazji z branży TECH/AI oraz autentycznych, spektakularnych błędów cenowych (price error).\\n\\nKATEGORYZACJA DOMENOWA:\\n1. TARGET TECH:\\n   - Sztuczna Inteligencja (AI): subskrypcje (ChatGPT, Claude, Perplexity), kredyty API (OpenAI, Anthropic, AWS, GCP), licencje developerskie.\\n   - Sprzęt IT i Gaming: karty graficzne (GPU), procesory (CPU), dyski SSD, pamięci RAM, konsole, laptopy, monitory, elektronika użytkowa.\\n2. OFF-TOPIC (Śmieci dla radaru):\\n   - Odzież, obuwie, tekstylia (np. buty Puma, kurtki, skarpetki).\\n   - Zabawki dla dzieci, gry planszowe (np. lalki Barbie, drewniane kuchnie, maskotki).\\n   - Chemia gospodarcza, artykuły spożywcze, kosmetyki, karma dla zwierząt, zwykłe narzędzia warsztatowe, meble, patelnie.\\n\\nZASADY PUNKTACJI DEAL_SCORE (1-100) I TYPU:\\n- OFERTY OFF-TOPIC: ZAWSZE otrzymują deal_score: 1-5 oraz deal_type: \\\"irrelevant\\\". Wyjątek: ewidentny błąd cenowy >90% (np. pralka za 10 zł z powodu awarii bazy). Zwykłe promocje 20-50% na buty czy zabawki to ZAWSZE deal_score: 1 i \\\"irrelevant\\\"!\\n- ZWYKŁE PROMOCJE TO NIE PRICE ERROR: Obniżka 20%, 30% czy 50% to normalna przecena handlowa. \\\"price_error\\\" wolno ustawić WYŁĄCZNIE wtedy, gdy cena jest absurdalnie zaniżona przez ewidentną pomyłkę człowieka lub awarię systemu sklepowego (obniżka rzędu >80-95% lub cena 0 zł).\\n- TECH HARDWARE / SOFTWARE:\\n  - 80-100: Rewelacyjna okazja na pożądany sprzęt IT/AI (obniżka >50% lub błąd cenowy).\\n  - 50-79: Dobra, solidna przecena na sprzęt IT / gaming / usługi cyfrowe.\\n  - 1-49: Słaba oferta, przestarzały sprzęt, mały rabat, brak korzyści.\\n\\nZwróć WYŁĄCZNIE obiekt JSON w formacie:\\n{\\n  \\\"category\\\": \\\"ai_software\\\" | \\\"hardware_it\\\" | \\\"off_topic\\\",\\n  \\\"deal_score\\\": number,\\n  \\\"deal_type\\\": \\\"price_error\\\" | \\\"hardware_discount\\\" | \\\"cloud_credit\\\" | \\\"bundle\\\" | \\\"irrelevant\\\" | \\\"other\\\",\\n  \\\"is_price_error\\\": boolean,\\n  \\\"sentiment\\\": \\\"positive\\\" | \\\"neutral\\\" | \\\"negative\\\",\\n  \\\"summary_pl\\\": \\\"zwięzłe, merytoryczne podsumowanie po polsku (1-2 zdania)\\\",\\n  \\\"key_factors\\\": [\\\"czynnik 1\\\", \\\"czynnik 2\\\"],\\n  \\\"estimated_risk\\\": \\\"low\\\" | \\\"medium\\\" | \\\"high\\\"\\n}`;\n\nreturn $input.all().map(item => {\n  const deal = item.json;\n  const rawPayload = typeof deal.raw_payload === 'string' ? JSON.parse(deal.raw_payload) : (deal.raw_payload || {});\n  const title = deal.title || 'Brak tytułu';\n  const description = (rawPayload.selftext || rawPayload.description || '').slice(0, 3000);\n  const source = deal.source || 'nieznane';\n  const numComments = rawPayload.num_comments || 0;\n\n  const userPrompt = `Przeanalizuj ofertę:\\nŹródło: ${source}\\nTytuł: ${title}\\nLiczba komentarzy: ${numComments}\\nOpis:\\n${description}`;\n\n  return {\n    json: {\n      deal_id: deal.id,\n      canonical_url_hash: deal.canonical_url_hash,\n      model: 'qwen2.5-7b-instruct-1m',\n      messages: [\n        { role: 'system', content: systemPrompt },\n        { role: 'user', content: userPrompt }\n      ],\n      temperature: 0.0\n    }\n  };\n});"
+      },
+      "id": "b-prepare-prompt",
+      "name": "Prepare LLM Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 240]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LM_STUDIO_URL || 'http://localhost:1234' }}/v1/chat/completions",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: $json.model, messages: $json.messages, temperature: $json.temperature } }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "b-lm-studio-infer",
+      "name": "LM Studio (Qwen 2.5)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1000, 240],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Walidacja i normalizacja odpowiedzi modelu LLM dla całej partii ofert\nconst promptItems = $('Prepare LLM Prompt').all();\nconst httpItems = $input.all();\nconst results = [];\n\nfor (let i = 0; i < httpItems.length; i++) {\n  const dealId = promptItems[i]?.json?.deal_id;\n  const httpResult = httpItems[i].json;\n\n  let extracted = null;\n  let score = 50;\n  let dealType = 'other';\n\n  try {\n    if (httpResult.choices && httpResult.choices[0] && httpResult.choices[0].message) {\n      const rawContent = httpResult.choices[0].message.content;\n      const jsonMatch = rawContent.match(/\\{[\\s\\S]*\\}/);\n      const cleanJson = jsonMatch ? jsonMatch[0] : rawContent.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim();\n      extracted = JSON.parse(cleanJson);\n      score = Math.max(1, Math.min(100, parseInt(extracted.deal_score) || 50));\n      dealType = extracted.deal_type || 'other';\n\n      // Guardrail programistyczny: jeśli kategoria to off_topic i brak ewidentnego błędu cenowego\n      if (extracted.category === 'off_topic' && !extracted.is_price_error) {\n        score = 1;\n        dealType = 'irrelevant';\n      }\n    } else {\n      throw new Error('Pusta lub niepoprawna odpowiedź z LLM');\n    }\n  } catch (err) {\n    extracted = {\n      category: 'off_topic',\n      deal_score: 50,\n      deal_type: 'other',\n      sentiment: 'neutral',\n      summary_pl: 'Błąd automatycznej oceny LLM - wymagana ręczna weryfikacja.',\n      key_factors: ['Parser fallback triggered'],\n      is_price_error: false,\n      estimated_risk: 'medium'\n    };\n    score = 50;\n    dealType = 'other';\n  }\n\n  results.push({\n    json: {\n      id: dealId,\n      deal_score: score,\n      deal_type: dealType,\n      extracted_data: extracted\n    }\n  });\n}\n\nreturn results;"
+      },
+      "id": "b-parse-validate-json",
+      "name": "Parse & Validate JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1220, 240]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE deals SET deal_score = $1, deal_type = $2, extracted_data = $3, status = 'EVALUATED', evaluated_at = NOW() WHERE id = $4 RETURNING id, deal_score, deal_type, status;",
+        "options": {
+          "queryReplacement": "={{ [ $json.deal_score, $json.deal_type, $json.extracted_data, $json.id ] }}"
+        }
+      },
+      "id": "b-postgres-update-evaluated",
+      "name": "Postgres Update EVALUATED",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1440, 240],
+      "credentials": {
+        "postgres": {
+          "id": "ixK5tYWyxjm8Bp0C",
+          "name": "Deals PostgreSQL"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch NEW Deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger (5m)": {
+      "main": [
+        [
+          {
+            "node": "Fetch NEW Deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch NEW Deals": {
+      "main": [
+        [
+          {
+            "node": "Has Deals to Process?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Deals to Process?": {
+      "main": [
+        [
+          {
+            "node": "Prepare LLM Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Prepare LLM Prompt": {
+      "main": [
+        [
+          {
+            "node": "LM Studio (Qwen 2.5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LM Studio (Qwen 2.5)": {
+      "main": [
+        [
+          {
+            "node": "Parse & Validate JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Validate JSON": {
+      "main": [
+        [
+          {
+            "node": "Postgres Update EVALUATED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Update EVALUATED": {
+      "main": [
+        [
+          {
+            "node": "Fetch NEW Deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

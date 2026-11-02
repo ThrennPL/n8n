@@ -1,0 +1,17 @@
+#!/bin/sh
+# Git Pre-Commit Hook (uruchamiany przez core.hooksPath = .hooks)
+echo ">>> [GIT HOOK] Weryfikacja sanityzacji sekretów i spójności..."
+
+# Uruchomienie skryptu sanityzera w PowerShell
+powershell -ExecutionPolicy Bypass -File ./tools/security/sanitize-workflow.ps1
+if [ $? -ne 0 ]; then
+    echo "[COMMIT ODRZUCONY] Wykryto naruszenia bezpieczeństwa w plikach JSON!"
+    exit 1
+fi
+
+# Automatyczna aktualizacja INDEX.md
+powershell -ExecutionPolicy Bypass -File ./tools/indexer/build-index.ps1
+git add INDEX.md 2>/dev/null || true
+
+exit 0
+

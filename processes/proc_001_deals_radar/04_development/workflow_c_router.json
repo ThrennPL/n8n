@@ -1,0 +1,350 @@
+{
+  "name": "Deals Radar - C: Notification Router",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "c-manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [100, 200]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "c-schedule-trigger",
+      "name": "Schedule Trigger (5m)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [100, 400]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "trigger-router",
+        "options": {}
+      },
+      "id": "c-webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [100, 600]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, canonical_url_hash, source, title, url, deal_score, deal_type, extracted_data FROM deals WHERE status = 'EVALUATED' ORDER BY evaluated_at ASC LIMIT 10;",
+        "options": {}
+      },
+      "id": "c-postgres-fetch-evaluated",
+      "name": "Fetch EVALUATED Deals",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [320, 300],
+      "credentials": {
+        "postgres": {
+          "id": "deals-postgres-cred",
+          "name": "Deals PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.deal_score }}",
+                    "rightValue": 80,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Urgent (Score >= 80)"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.deal_score }}",
+                    "rightValue": 50,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Digest (Score >= 50)"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Ignored (Score < 50)"
+        }
+      },
+      "id": "c-switch-router",
+      "name": "Score Router Switch",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [560, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Formatowanie wiadomości Telegram w Markdown dla wszystkich ofert w partii\nreturn $input.all().map(item => {\n  const deal = item.json;\n  const ext = typeof deal.extracted_data === 'string' ? JSON.parse(deal.extracted_data) : (deal.extracted_data || {});\n\n  const isError = ext.is_price_error || deal.deal_type === 'price_error';\n  const header = isError ? '🚨 *[BŁĄD CENOWY / PILNA OKAZJA]*' : '🔥 *[WYSOKI DEAL SCORE]*';\n  const summary = ext.summary_pl || 'Brak szczegółowego opisu.';\n  const score = deal.deal_score || ext.deal_score || 0;\n\n  const message = `${header}\\n\\n*${deal.title}*\\n\\n📊 *Score:* ${score}/100\\n🏷️ *Typ:* ${deal.deal_type}\\n\\n📝 *Podsumowanie:*\\n${summary}\\n\\n🔗 *Link:* ${deal.url}`;\n\n  return {\n    json: {\n      deal_id: deal.id,\n      chat_id: deal.chat_id || '',\n      telegram_message: message,\n      card_title: `[Score: ${score}] ${deal.title}`,\n      card_description: summary,\n      status_target: 'NOTIFIED'\n    }\n  };\n});"
+      },
+      "id": "c-format-urgent",
+      "name": "Format Urgent Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [820, 160]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.telegram_message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "c-send-telegram",
+      "name": "Send Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1040, 160],
+      "credentials": {
+        "telegramApi": {
+          "id": "PhlErDArgMlauBkR",
+          "name": "Telegram account"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PLANKA_URL || 'http://localhost:3000' }}/api/cards",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { name: $json.card_title, description: $json.card_description, listId: 'urgent_list' } }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c-create-planka-urgent",
+      "name": "Create Planka Card (Urgent)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1260, 160],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PLANKA_URL || 'http://localhost:3000' }}/api/cards",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { name: `[Digest ${$json.deal_score}] ${$json.title}`, description: $json.url, listId: 'digest_list' } }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c-create-planka-digest",
+      "name": "Create Planka Card (Digest)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [820, 320],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE deals SET status = 'NOTIFIED', notified_at = NOW() WHERE id = $1 RETURNING id, status, notified_at;",
+        "options": {
+          "queryReplacement": "={{ [ $('Fetch EVALUATED Deals').item.json.id ] }}"
+        }
+      },
+      "id": "c-postgres-mark-notified",
+      "name": "Postgres Mark NOTIFIED",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1500, 240],
+      "credentials": {
+        "postgres": {
+          "id": "deals-postgres-cred",
+          "name": "Deals PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE deals SET status = 'IGNORED', notified_at = NOW() WHERE id = $1 RETURNING id, status;",
+        "options": {
+          "queryReplacement": "={{ [ $('Fetch EVALUATED Deals').item.json.id ] }}"
+        }
+      },
+      "id": "c-postgres-mark-ignored",
+      "name": "Postgres Mark IGNORED",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [820, 480],
+      "credentials": {
+        "postgres": {
+          "id": "deals-postgres-cred",
+          "name": "Deals PostgreSQL"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch EVALUATED Deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger (5m)": {
+      "main": [
+        [
+          {
+            "node": "Fetch EVALUATED Deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch EVALUATED Deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch EVALUATED Deals": {
+      "main": [
+        [
+          {
+            "node": "Score Router Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Router Switch": {
+      "main": [
+        [
+          {
+            "node": "Format Urgent Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Planka Card (Digest)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres Mark IGNORED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Urgent Payload": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Telegram Alert": {
+      "main": [
+        [
+          {
+            "node": "Create Planka Card (Urgent)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Planka Card (Urgent)": {
+      "main": [
+        [
+          {
+            "node": "Postgres Mark NOTIFIED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Planka Card (Digest)": {
+      "main": [
+        [
+          {
+            "node": "Postgres Mark NOTIFIED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
+

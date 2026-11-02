@@ -1,0 +1,11 @@
+# CODEOWNERS - Ochrona strefy krytycznej przed modyfikacjami agentów
+# Każda zmiana w poniższych ścieżkach wymaga zatwierdzenia przez Właściciela Projektu
+
+/tools/             @grzegorz
+/templates/         @grzegorz
+/.hooks/            @grzegorz
+/.github/           @grzegorz
+/DECISIONS.md       @grzegorz
+/APPROVALS.md       @grzegorz
+/ustalenia-projektu.md @grzegorz
+
