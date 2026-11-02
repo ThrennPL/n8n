@@ -63,8 +63,8 @@ Aby zagwarantować pełną powtarzalność i eliminację błędów interpretacyj
 Dla zagwarantowania bezpieczeństwa procesowego wprowadzono bezwzględny podział uprawnień:
 
 * **Zakaz samodzielnej modyfikacji przez AI:**
-  * **[`APPROVALS.md`](file:///d:/grzegorz/programowanie/n8n/APPROVALS.md):** Jedyny oficjalny rejestr formalnych akceptacji faz. Wpis może dodać wyłącznie człowiek (ręcznie lub skryptem `tools/auditor/approve-phase.ps1`).
-  * **[`DECISIONS.md`](file:///d:/grzegorz/programowanie/n8n/DECISIONS.md):** Rejestr kluczowych decyzji projektowych.
+  * **[`APPROVALS.md`](APPROVALS.md):** Jedyny oficjalny rejestr formalnych akceptacji faz. Wpis może dodać wyłącznie człowiek (ręcznie lub skryptem `tools/auditor/approve-phase.ps1`).
+  * **[`DECISIONS.md`](DECISIONS.md):** Rejestr kluczowych decyzji projektowych.
   * **`processes/<nazwa>/raw/`:** Katalog materiałów źródłowych działa w trybie **Append-Only** (zabronione jest modyfikowanie lub usuwanie istniejących źródeł).
 * **Obszar pracy modeli AI:** Praca analityczna i implementacyjna w podkatalogach faz (`01_business`, `02_architecture`, `03_system`, `04_development`).
 
@@ -118,23 +118,52 @@ n8n/
 
 ---
 
-## 🛠️ Jak Wytworzyć Nowy Proces (Krok po Kroku)
+## 🤝 Jak Wytwarzany Jest Nowy Proces (Człowiek ⟷ Agent AI)
 
-Aby dodać do środowiska nowy proces biznesowy z zachowaniem deterministycznego SDLC:
+W tym środowisku **użytkownik nie pisze specyfikacji ani nie tworzy ręcznie katalogów**. Człowiek przychodzi z pomysłem biznesowym, a **Agent AI (Hermes / Antigravity)** przejmuje rolę inżyniera prowadzącego, samodzielnie dbając o strukturę projektu i bezpiecznie przeprowadzając użytkownika przez pełen cykl **SDLC**:
 
-1. **Inicjalizacja katalogu:**
-   Utwórz strukturę: `processes/proc_XXX_<nazwa>/` z podfolderami `raw/`, `01_business/`, `02_architecture/`, `03_system/`, `04_development/`.
-2. **Dodanie źródeł (raw):**
-   Umieść w `raw/` notatki ze spotkań, briefy, specyfikacje API (`brief.md`, `wywiad-01.md`).
-3. **Faza 1 (Biznes):**
-   Przygotuj `01_business/hld.md` w oparciu o `templates/hld-spec.md`. Przeprowadź audyt:
-   ```powershell
-   powershell -File tools/auditor/audit-phase.ps1 -Process proc_XXX_<nazwa> -Phase 01
-   ```
-4. **Akceptacja człowieka:**
-   Właściciel zatwierdza fazę poleceniem `tools/auditor/approve-phase.ps1`.
-5. **Kolejne Fazy:**
-   Powtórz procedurę dla architektury (`02`), specyfikacji systemowej (`03`) oraz implementacji workflowów w n8n (`04`).
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Człowiek (Właściciel)
+    participant A as Agent AI (Metodyka Hermes)
+    participant R as Repozytorium SDLC
+    participant G as Bramka Jakościowa (Quality Gate)
+    participant N as Instancja n8n
+
+    U->>A: "Chcę proces do monitorowania..." (Pomysł / Brief)
+    Note over A,R: Agent tworzy strukturę processes/proc_xxx/ i zapisuje raw/brief.md (Append-Only)
+    A->>U: Pytania doprecyzowujące (Wywiad ustrukturyzowany)
+    U->>A: Odpowiedzi biznesowe (Zapis do raw/wywiad.md)
+    A->>R: Generuje 01_business/hld.md (Zasada Zero Hallucination)
+    A->>G: Uruchamia audit-phase.ps1 (Weryfikacja: 0 pytań otwartych)
+    A->>U: Przedstawia review.md z prośbą o akceptację fazy 01
+    U->>R: Formalne zatwierdzenie w APPROVALS.md (Human-Only Zone)
+    Note over A,R: Kolejno: 02_architecture (ADR) ➔ 03_system (Kroki, JSON Schema, Prompty)
+    A->>R: Implementacja 04_development (Workflow JSON, Baza SQL, Testy)
+    A->>G: Skaner bezpieczeństwa sanitize-workflow.ps1 (Zero sekretów)
+    A->>N: Automatyczny deploy do instancji n8n i testy integracyjne
+    A->>U: Gotowy, przetestowany proces produkcyjny + Panel Operatorski
+```
+
+### Przebieg współpracy krok po kroku:
+
+1. **Inicjacja potrzebą biznesową:**
+   * Użytkownik przedstawia na czacie swój pomysł, notatki ze spotkania lub surowy brief (np. *„Chcę zautomatyzować generowanie raportów z baz danych i wysyłanie podsumowań na Slacka”*).
+2. **Samodzielny setup i wywiad przez Agenta:**
+   * Agent inicjalizuje katalog `processes/proc_XXX_<nazwa>/` z wymaganą strukturą podfolderów.
+   * Zapisuje materiały wejściowe do `raw/` w trybie **Append-Only**.
+   * Przeprowadza z użytkownikiem ustrukturyzowany wywiad (zapisywany w `raw/wywiad-01.md`), aby wyeliminować wszelkie niewiadome bez zgadywania.
+3. **Prowadzenie przez Bramki SDLC (Quality Gates):**
+   * **Faza 01 (Biznes):** Agent tworzy analizę `01_business/hld.md` wg szablonu, oznaczając każdy fakt `(P)` cytatem ze źródła oraz każdą autoryzowaną decyzję `(D)`.
+   * **Deterministyczny Audyt:** Agent uruchamia skrypt walidacji `tools/auditor/audit-phase.ps1`. Jeśli występuje choć jedno niedoprecyzowane pytanie `(?)`, faza zostaje zablokowana do czasu uzyskania odpowiedzi.
+   * **Decyzja Człowieka (Human Gate):** Agent generuje raport `review.md`. Człowiek zatwierdza fazę w `APPROVALS.md`. **Agent ma bezwzględny zakaz samodzielnego przechodzenia do kolejnej fazy bez wpisu człowieka.**
+   * **Faza 02 (Architektura):** Agent dekomponuje proces na mikro-procesy n8n, projektuje idempotencję i dokumentuje decyzje w rejestrach ADR (`adr-*.md`).
+   * **Faza 03 (System):** Agent opracowuje techniczną specyfikację każdego kroku workflowu, definiuje kontrakty JSON Schema dla danych wejściowych/wyjściowych oraz wersjonuje prompty AI.
+4. **Implementacja, Sanityzacja i Wdrożenie (Faza 04):**
+   * Dopiero po zaakceptowaniu specyfikacji systemowej Agent generuje czyste workflowy n8n w plikach JSON, skrypty bazodanowe SQL oraz testy potokowe.
+   * Agent weryfikuje brak wycieków poświadczeń skanerem `tools/security/sanitize-workflow.ps1`.
+   * Automatycznie wdraża workflowy do instancji n8n za pomocą narzędzi GitOps (`deploy-deals-radar.ps1`), testuje ich wykonanie i integruje z Panelem Operatorskim Dashboardu.
 
 ---
 
