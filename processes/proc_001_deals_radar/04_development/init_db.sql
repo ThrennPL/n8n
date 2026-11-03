@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS deals (
     raw_payload JSONB,                              -- Surowy post ze źródła
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     evaluated_at TIMESTAMP WITH TIME ZONE,
-    notified_at TIMESTAMP WITH TIME ZONE
+    notified_at TIMESTAMP WITH TIME ZONE,
+    telegram_sent BOOLEAN DEFAULT FALSE
 );
 
 CREATE INDEX IF NOT EXISTS idx_deals_hash ON deals(canonical_url_hash);

@@ -77,12 +77,15 @@
         </div>
         <div class="w-10 h-10 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center text-lg">🧠</div>
       </div>
-      <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between cursor-pointer hover:border-emerald-500 transition" onclick="filterByQuickStatus('NOTIFIED')">
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between cursor-pointer hover:border-sky-500 transition" onclick="filterByQuickStatus('NOTIFIED_TG')" title="Kliknij, aby przefiltrować tylko oferty wysłane na Twój Telegram">
         <div>
-          <p class="text-xs text-emerald-400 uppercase tracking-wider font-semibold">Wysłane Alertem (NOTIFIED)</p>
-          <p class="text-2xl font-bold mt-1 text-emerald-300" id="stat-notified">-</p>
+          <p class="text-xs text-sky-400 uppercase tracking-wider font-semibold">Wysłane na Telegram</p>
+          <div class="flex items-baseline space-x-2 mt-1">
+            <span class="text-2xl font-bold text-sky-300" id="stat-telegram">-</span>
+            <span class="text-xs text-slate-400 font-normal" id="stat-planka"></span>
+          </div>
         </div>
-        <div class="w-10 h-10 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-lg">🚀</div>
+        <div class="w-10 h-10 rounded-lg bg-sky-500/10 text-sky-400 flex items-center justify-center text-lg">✈️</div>
       </div>
     </section>
 
@@ -100,9 +103,11 @@
           <div>
             <select id="filter-status" onchange="currentPage = 1; loadData()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-blue-500">
               <option value="">Wszystkie statusy</option>
+              <option value="NOTIFIED_TG">✈️ Tylko wysłane na Telegram</option>
+              <option value="NOTIFIED_PL">📋 Tylko Planka (Digest / Pozostałe)</option>
+              <option value="NOTIFIED">Wszystkie w Routerze (NOTIFIED)</option>
               <option value="NEW">NEW (Oczekujące)</option>
               <option value="EVALUATED">EVALUATED (Ocenione)</option>
-              <option value="NOTIFIED">NOTIFIED (Wysłane)</option>
               <option value="IGNORED">IGNORED (Pominięte)</option>
             </select>
           </div>
@@ -317,7 +322,10 @@
         document.getElementById('stat-total').innerText = stats.total || 0;
         document.getElementById('stat-new').innerText = stats.new || 0;
         document.getElementById('stat-evaluated').innerText = stats.evaluated || 0;
-        document.getElementById('stat-notified').innerText = stats.notified || 0;
+        const tgCount = stats.telegram_notified || 0;
+        const plCount = stats.planka_notified || (stats.notified - tgCount) || 0;
+        document.getElementById('stat-telegram').innerText = tgCount;
+        document.getElementById('stat-planka').innerText = `• ${plCount} Planka`;
 
         // Pobranie ofert z paginacją
         const params = new URLSearchParams({
@@ -362,7 +370,7 @@
         tbody.innerHTML = currentDealsList.map(d => {
           const isSelected = selectedIds.has(d.id);
           const sourceBadge = getSourceBadge(d.source);
-          const statusBadge = getStatusBadge(d.status);
+          const statusBadge = getStatusBadge(d.status, d);
           const scoreBadge = getScoreBadge(d.deal_score);
           const ext = typeof d.extracted_data === 'string' ? JSON.parse(d.extracted_data) : (d.extracted_data || {});
           const cat = ext.category || '';
@@ -548,11 +556,16 @@
       return map[source] || `<span class="px-2 py-0.5 rounded text-xs bg-slate-700 text-slate-300">${source}</span>`;
     }
 
-    function getStatusBadge(status) {
+    function getStatusBadge(status, deal) {
+      if (status === 'NOTIFIED') {
+        if (deal && deal.telegram_sent) {
+          return '<span class="px-2 py-0.5 rounded-full text-xs bg-sky-500/20 text-sky-300 font-semibold border border-sky-500/40 inline-flex items-center space-x-1" title="Wysłano alert na Twój Telegram"><span>✈️</span><span>TELEGRAM</span></span>';
+        }
+        return '<span class="px-2 py-0.5 rounded-full text-xs bg-emerald-500/10 text-emerald-400 font-medium border border-emerald-500/20 inline-flex items-center space-x-1" title="Zapisano w Plance (Digest / Baza)"><span>📋</span><span>PLANKA</span></span>';
+      }
       const map = {
         NEW: '<span class="px-2 py-0.5 rounded-full text-xs bg-amber-500/20 text-amber-300 font-semibold">NEW</span>',
         EVALUATED: '<span class="px-2 py-0.5 rounded-full text-xs bg-blue-500/20 text-blue-300 font-semibold">EVALUATED</span>',
-        NOTIFIED: '<span class="px-2 py-0.5 rounded-full text-xs bg-emerald-500/20 text-emerald-300 font-semibold">NOTIFIED</span>',
         IGNORED: '<span class="px-2 py-0.5 rounded-full text-xs bg-slate-700 text-slate-400">IGNORED</span>'
       };
       return map[status] || status;
@@ -702,7 +715,8 @@
       if (!deal) return;
       const ext = typeof deal.extracted_data === 'string' ? JSON.parse(deal.extracted_data) : (deal.extracted_data || {});
       document.getElementById('modal-title').innerText = deal.title;
-      document.getElementById('modal-deal-info').innerText = `#${deal.id} • Źródło: ${deal.source} • Status: ${deal.status} • Zarejestrowano: ${formatFullDateTime(deal.created_at)}`;
+      const tgInfo = deal.telegram_sent ? ' • ✈️ Wysłano na Telegram' : (deal.status === 'NOTIFIED' ? ' • 📋 Planka (Digest)' : '');
+      document.getElementById('modal-deal-info').innerText = `#${deal.id} • Źródło: ${deal.source} • Status: ${deal.status}${tgInfo} • Zarejestrowano: ${formatFullDateTime(deal.created_at)}`;
       
       const score = deal.deal_score !== null && deal.deal_score !== undefined ? deal.deal_score : (ext.deal_score || 0);
       const scoreEl = document.getElementById('modal-score');

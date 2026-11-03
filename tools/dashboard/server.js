@@ -232,6 +232,8 @@ const server = http.createServer(async (req, res) => {
           count(*) FILTER (WHERE status = 'NEW') as new,
           count(*) FILTER (WHERE status = 'EVALUATED') as evaluated,
           count(*) FILTER (WHERE status = 'NOTIFIED') as notified,
+          count(*) FILTER (WHERE status = 'NOTIFIED' AND telegram_sent = true) as telegram_notified,
+          count(*) FILTER (WHERE status = 'NOTIFIED' AND (telegram_sent = false OR telegram_sent IS NULL)) as planka_notified,
           count(*) FILTER (WHERE status = 'IGNORED') as ignored
         FROM deals;
       `;
@@ -265,8 +267,14 @@ const server = http.createServer(async (req, res) => {
       const values = [];
 
       if (status) {
-        values.push(status);
-        conditions.push(`status = $${values.length}`);
+        if (status === 'NOTIFIED_TG') {
+          conditions.push(`status = 'NOTIFIED' AND telegram_sent = true`);
+        } else if (status === 'NOTIFIED_PL') {
+          conditions.push(`status = 'NOTIFIED' AND (telegram_sent = false OR telegram_sent IS NULL)`);
+        } else {
+          values.push(status);
+          conditions.push(`status = $${values.length}`);
+        }
       }
       if (source) {
         values.push(source);
@@ -302,7 +310,7 @@ const server = http.createServer(async (req, res) => {
       // Zapytanie o dane z LIMIT i OFFSET
       const dataValues = [...values, limit, offset];
       const q = `
-        SELECT id, source, title, url, status, deal_score, deal_type, extracted_data, created_at, evaluated_at 
+        SELECT id, source, title, url, status, deal_score, deal_type, extracted_data, created_at, evaluated_at, telegram_sent 
         FROM deals 
         ${whereClause} 
         ORDER BY ${sortBy} ${sortOrder} NULLS LAST, id DESC
@@ -529,6 +537,7 @@ const server = http.createServer(async (req, res) => {
 async function initDbSettings() {
   try {
     await pool.query(`
+      ALTER TABLE deals ADD COLUMN IF NOT EXISTS telegram_sent BOOLEAN DEFAULT FALSE;
       CREATE TABLE IF NOT EXISTS system_settings (
         key VARCHAR(50) PRIMARY KEY,
         value TEXT
