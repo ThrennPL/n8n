@@ -426,9 +426,9 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 7. OCENA PARTII KOLEJNYCH 5 NOWYCH OFERT
+    // 7. OCENA PARTII KOLEJNYCH 10 NOWYCH OFERT (Najnowsze najpierw)
     if (method === 'POST' && pathname === '/api/actions/evaluate-batch') {
-      const dealsRes = await pool.query("SELECT * FROM deals WHERE status = 'NEW' ORDER BY id ASC LIMIT 5");
+      const dealsRes = await pool.query("SELECT * FROM deals WHERE status = 'NEW' ORDER BY created_at DESC LIMIT 10");
       let count = 0;
       for (const d of dealsRes.rows) {
         try {

@@ -154,7 +154,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.PLANKA_URL || 'http://localhost:3000' }}/api/cards",
+        "url": "http://host.docker.internal:3000/api/cards",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ { name: $json.card_title, description: $json.card_description, listId: 'urgent_list' } }}",
@@ -172,7 +172,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.PLANKA_URL || 'http://localhost:3000' }}/api/cards",
+        "url": "http://host.docker.internal:3000/api/cards",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ { name: `[Digest ${$json.deal_score}] ${$json.title}`, description: $json.url, listId: 'digest_list' } }}",

@@ -29,7 +29,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id, canonical_url_hash, source, title, url, raw_payload FROM deals WHERE status = 'NEW' ORDER BY created_at ASC LIMIT 5;",
+        "query": "SELECT id, canonical_url_hash, source, title, url, raw_payload FROM deals WHERE status = 'NEW' ORDER BY created_at DESC LIMIT 10;",
         "options": {}
       },
       "id": "b-postgres-fetch-new",
@@ -85,7 +85,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.LM_STUDIO_URL || 'http://localhost:1234' }}/v1/chat/completions",
+        "url": "http://host.docker.internal:1234/v1/chat/completions",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ { model: $json.model, messages: $json.messages, temperature: $json.temperature } }}",
@@ -211,15 +211,7 @@
       ]
     },
     "Postgres Update EVALUATED": {
-      "main": [
-        [
-          {
-            "node": "Fetch NEW Deals",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": []
     }
   },
   "settings": {
