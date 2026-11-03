@@ -3,8 +3,43 @@ const fs = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
 
+// Automatyczne ładowanie pliku .env (brak zewnętrznych zależności)
+function loadEnv() {
+  const envCandidates = [
+    path.resolve(__dirname, '../../.env'),
+    path.resolve(__dirname, '.env')
+  ];
+  for (const envPath of envCandidates) {
+    if (fs.existsSync(envPath)) {
+      try {
+        const content = fs.readFileSync(envPath, 'utf8');
+        for (const line of content.split('\n')) {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed.startsWith('#')) continue;
+          const eqIdx = trimmed.indexOf('=');
+          if (eqIdx !== -1) {
+            const key = trimmed.slice(0, eqIdx).trim();
+            const val = trimmed.slice(eqIdx + 1).trim();
+            if (!process.env[key]) {
+              process.env[key] = val;
+            }
+          }
+        }
+      } catch (e) {
+        console.warn(`[WARN] Nie udało się odczytać pliku ${envPath}:`, e.message);
+      }
+      break;
+    }
+  }
+}
+loadEnv();
+
 const PORT = process.env.PORT || 8080;
 const LM_STUDIO_URL = process.env.LM_STUDIO_URL || 'http://localhost:1234';
+
+if (!process.env.PG_PASSWORD) {
+  console.warn('[OSTRZEŻENIE] Zmienna PG_PASSWORD nie jest ustawiona! Upewnij się, że plik .env istnieje w głównym katalogu repozytorium.');
+}
 
 const pool = new Pool({
   host: process.env.PG_HOST || 'localhost',
