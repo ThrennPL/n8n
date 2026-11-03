@@ -139,7 +139,7 @@ Zwróć WYŁĄCZNIE obiekt JSON w formacie:
       ],
       temperature: 0.0
     }),
-    signal: AbortSignal.timeout(45000)
+    signal: AbortSignal.timeout(90000)
   });
 
   if (!res.ok) {

@@ -103,7 +103,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ { model: $json.model, messages: $json.messages, temperature: $json.temperature } }}",
         "options": {
-          "timeout": 45000
+          "timeout": 90000
         }
       },
       "id": "b-lm-studio-infer",

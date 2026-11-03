@@ -140,7 +140,7 @@ flowchart TD
 | **Idempotentność** | **IDP1** `(D:DEC-002)` Temperatura = 0.0 gwarantuje determinizm oceny dla identycznych danych wejściowych. |
 | **Wejście** | **IN1** `(D:DEC-002)` Zhydratowany obiekt z kroku B.1. |
 | **Wyjście** | **OUT1** `(D:DEC-002)` Obiekt JSON ze scoringiem: `deal_score`, `deal_type`, `discount_pct`, `summary` itp. |
-| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W przypadku braku odpowiedzi z LM Studio (timeout > 45s), przełączenie na zapasowy model w chmurze (Gemini Flash) lub ponowienie w kolejnym cyklu. |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W przypadku braku odpowiedzi z LM Studio (timeout > 90s), przełączenie na zapasowy model w chmurze (Gemini Flash) lub ponowienie w kolejnym cyklu. |
 | **Kryteria akceptacji** | **AC1** Odpowiedź modelu to 100% poprawny JSON walidujący się pozytywnie przeciwko `schemas/deal_extracted.schema.json`. |
 | **Decyzje (DEC)** | Brak otwartych decyzji. |
 | **Testy (T)** | **T1** (→ AC1) Ewaluacja na zestawie testowym `prompts/eval/deals_eval.json`. Oczekiwany wynik: 100% poprawnych struktur JSON. Kto: `auto`. Wynik: zaliczony. |
