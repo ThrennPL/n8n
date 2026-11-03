@@ -4,6 +4,12 @@ $ErrorActionPreference = "Stop"
 $n8nBaseUrl = $env:N8N_BASE_URL
 if (-not $n8nBaseUrl) { $n8nBaseUrl = "http://localhost:5678" }
 $apiKey = $env:N8N_LOCAL_API_KEY_TMD
+if (-not $apiKey) {
+    $apiKey = [System.Environment]::GetEnvironmentVariable("N8N_LOCAL_API_KEY_TMD", "User")
+}
+if (-not $apiKey) {
+    $apiKey = [System.Environment]::GetEnvironmentVariable("N8N_LOCAL_API_KEY_TMD", "Machine")
+}
 
 if (-not $apiKey) {
     Write-Host "[BLAD] Brak zmiennej N8N_LOCAL_API_KEY_TMD" -ForegroundColor Red
@@ -84,7 +90,7 @@ $deployedWorkflows = @()
 
 foreach ($wfItem in $workflowsToDeploy) {
     $filePath = Join-Path $repoRoot "processes\proc_001_deals_radar\04_development\$($wfItem.File)"
-    $wfJson = Get-Content $filePath -Raw | ConvertFrom-Json
+    $wfJson = Get-Content $filePath -Raw -Encoding UTF8 | ConvertFrom-Json
     
     # Podmiana ID credentiala jesli mamy z n8n
     if ($credId) {

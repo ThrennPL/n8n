@@ -13,6 +13,12 @@ $repoRoot = (Resolve-Path "$PSScriptRoot\..\..").Path
 $n8nBaseUrl = $env:N8N_BASE_URL
 if (-not $n8nBaseUrl) { $n8nBaseUrl = "http://localhost:5678" }
 $apiKey = $env:N8N_LOCAL_API_KEY_TMD
+if (-not $apiKey) {
+    $apiKey = [System.Environment]::GetEnvironmentVariable("N8N_LOCAL_API_KEY_TMD", "User")
+}
+if (-not $apiKey) {
+    $apiKey = [System.Environment]::GetEnvironmentVariable("N8N_LOCAL_API_KEY_TMD", "Machine")
+}
 
 if (-not $apiKey) {
     Write-Host "[BLAD KRYTYCZNY] Brak zmiennej srodowiskowej N8N_LOCAL_API_KEY_TMD!" -ForegroundColor Red
@@ -88,7 +94,7 @@ elseif ($Action -eq "push") {
 
     $uri = "$n8nBaseUrl/api/v1/workflows/$WorkflowId"
     $remote = Invoke-RestMethod -Uri $uri -Method Get -Headers $headers
-    $local = Get-Content $sourceFile -Raw | ConvertFrom-Json
+    $local = Get-Content $sourceFile -Raw -Encoding UTF8 | ConvertFrom-Json
 
     if ($local.versionId -and $remote.data.versionId -ne $local.versionId) {
         $remVer = $remote.data.versionId
@@ -98,8 +104,18 @@ elseif ($Action -eq "push") {
         exit 1
     }
 
-    $body = Get-Content $sourceFile -Raw
-    $res = Invoke-RestMethod -Uri $uri -Method Put -Headers $headers -Body $body
+    $bodyJson = @{
+        name = $local.name
+        nodes = $local.nodes
+        connections = $local.connections
+        settings = $local.settings
+    } | ConvertTo-Json -Depth 30
+    $bodyBytes = [System.Text.Encoding]::UTF8.GetBytes($bodyJson)
+    $utf8Headers = @{
+        "X-N8N-API-KEY" = $apiKey
+    }
+
+    $res = Invoke-RestMethod -Uri $uri -Method Put -Headers $utf8Headers -Body $bodyBytes -ContentType "application/json; charset=utf-8"
     $newVer = $res.data.versionId
     Write-Host "[SUKCES] Workflow zaktualizowany na serwerze n8n! Nowy versionId: $newVer" -ForegroundColor Green
 }

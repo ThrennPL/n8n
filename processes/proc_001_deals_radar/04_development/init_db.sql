@@ -21,3 +21,10 @@ CREATE INDEX IF NOT EXISTS idx_deals_hash ON deals(canonical_url_hash);
 CREATE INDEX IF NOT EXISTS idx_deals_status ON deals(status);
 CREATE INDEX IF NOT EXISTS idx_deals_score ON deals(deal_score);
 
+-- Tabela konfiguracji systemowej (np. dynamiczny identyfikator czatu Telegram bez hardcodowania sekretów)
+CREATE TABLE IF NOT EXISTS system_settings (
+    key VARCHAR(50) PRIMARY KEY,
+    value TEXT
+);
+
+

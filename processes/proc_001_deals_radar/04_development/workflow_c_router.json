@@ -41,7 +41,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id, canonical_url_hash, source, title, url, deal_score, deal_type, extracted_data FROM deals WHERE status = 'EVALUATED' ORDER BY evaluated_at ASC LIMIT 10;",
+        "query": "SELECT d.id, d.canonical_url_hash, d.source, d.title, d.url, d.deal_score, d.deal_type, d.extracted_data, COALESCE((SELECT value FROM system_settings WHERE key = 'TELEGRAM_CHAT_ID'), '') as chat_id FROM deals d WHERE d.status = 'EVALUATED' ORDER BY d.deal_score DESC, d.evaluated_at DESC LIMIT 10;",
         "options": {}
       },
       "id": "c-postgres-fetch-evaluated",
@@ -51,7 +51,7 @@
       "position": [320, 300],
       "credentials": {
         "postgres": {
-          "id": "deals-postgres-cred",
+          "id": "ixK5tYWyxjm8Bp0C",
           "name": "Deals PostgreSQL"
         }
       }
@@ -120,7 +120,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Formatowanie wiadomości Telegram w Markdown dla wszystkich ofert w partii\nreturn $input.all().map(item => {\n  const deal = item.json;\n  const ext = typeof deal.extracted_data === 'string' ? JSON.parse(deal.extracted_data) : (deal.extracted_data || {});\n\n  const isError = ext.is_price_error || deal.deal_type === 'price_error';\n  const category = ext.category || 'other';\n\n  const categoryLabels = {\n    ai_services: '🤖 [AI / USŁUGI]',\n    hardware_it: '💻 [SPRZĘT IT]',\n    gaming: '🎮 [GAMING]',\n    electronics_rtv: '📺 [RTV / BŁĄD CENOWY]',\n    appliances_agd: '☕ [AGD / BŁĄD CENOWY]',\n    other: '🚨 [BŁĄD CENOWY]'\n  };\n\n  const catTag = categoryLabels[category] || (isError ? '🚨 [BŁĄD CENOWY]' : '🔥 [HIT CENOWY]');\n  const header = isError ? `🚨 *${catTag} - PILNA ANOMALIA*` : `🔥 *${catTag}*`;\n  const summary = ext.summary_pl || 'Brak szczegółowego opisu.';\n  const score = deal.deal_score || ext.deal_score || 0;\n\n  const message = `${header}\\n\\n*${deal.title}*\\n\\n📊 *Score:* ${score}/100\\n🏷️ *Kategoria:* ${catTag}\\n🏷️ *Typ:* ${deal.deal_type}\\n\\n📝 *Podsumowanie:*\\n${summary}\\n\\n🔗 *Link:* ${deal.url}`;\n\n  return {\n    json: {\n      deal_id: deal.id,\n      chat_id: deal.chat_id || '',\n      telegram_message: message,\n      card_title: `[${catTag}] [Score: ${score}] ${deal.title}`,\n      card_description: summary,\n      status_target: 'NOTIFIED'\n    }\n  };\n});"
+        "jsCode": "// Formatowanie wiadomości Telegram w Markdown dla wszystkich ofert w partii\nreturn $input.all().map((item, index) => {\n  const deal = item.json;\n  const ext = typeof deal.extracted_data === 'string' ? JSON.parse(deal.extracted_data) : (deal.extracted_data || {});\n\n  const isError = ext.is_price_error || deal.deal_type === 'price_error';\n  const category = ext.category || 'other';\n\n  const categoryLabels = {\n    ai_services: '🤖 [AI / USŁUGI]',\n    hardware_it: '💻 [SPRZĘT IT]',\n    gaming: '🎮 [GAMING]',\n    electronics_rtv: '📺 [RTV / BŁĄD CENOWY]',\n    appliances_agd: '☕ [AGD / BŁĄD CENOWY]',\n    other: '🚨 [BŁĄD CENOWY]'\n  };\n\n  const catTag = categoryLabels[category] || (isError ? '🚨 [BŁĄD CENOWY]' : '🔥 [HIT CENOWY]');\n  const header = isError ? `🚨 *${catTag} - PILNA ANOMALIA*` : `🔥 *${catTag}*`;\n  const summary = ext.summary_pl || 'Brak szczegółowego opisu.';\n  const score = deal.deal_score || ext.deal_score || 0;\n\n  const message = `${header}\\n\\n*${deal.title}*\\n\\n📊 *Score:* ${score}/100\\n🏷️ *Kategoria:* ${catTag}\\n🏷️ *Typ:* ${deal.deal_type}\\n\\n📝 *Podsumowanie:*\\n${summary}\\n\\n🔗 *Link:* ${deal.url}`;\n\n  return {\n    json: {\n      id: deal.id,\n      deal_id: deal.id,\n      chat_id: deal.chat_id || '',\n      telegram_message: message,\n      card_title: `[${catTag}] [Score: ${score}] ${deal.title}`,\n      card_description: summary,\n      status_target: 'NOTIFIED'\n    },\n    pairedItem: { item: index }\n  };\n});"
       },
       "id": "c-format-urgent",
       "name": "Format Urgent Payload",
@@ -192,7 +192,7 @@
         "operation": "executeQuery",
         "query": "UPDATE deals SET status = 'NOTIFIED', notified_at = NOW() WHERE id = $1 RETURNING id, status, notified_at;",
         "options": {
-          "queryReplacement": "={{ [ $('Fetch EVALUATED Deals').item.json.id ] }}"
+          "queryReplacement": "={{ [ $('Score Router Switch').item.json.id ] }}"
         }
       },
       "id": "c-postgres-mark-notified",
@@ -202,7 +202,7 @@
       "position": [1500, 240],
       "credentials": {
         "postgres": {
-          "id": "deals-postgres-cred",
+          "id": "ixK5tYWyxjm8Bp0C",
           "name": "Deals PostgreSQL"
         }
       }
@@ -212,7 +212,7 @@
         "operation": "executeQuery",
         "query": "UPDATE deals SET status = 'IGNORED', notified_at = NOW() WHERE id = $1 RETURNING id, status;",
         "options": {
-          "queryReplacement": "={{ [ $('Fetch EVALUATED Deals').item.json.id ] }}"
+          "queryReplacement": "={{ [ $json.id ] }}"
         }
       },
       "id": "c-postgres-mark-ignored",
@@ -222,7 +222,7 @@
       "position": [820, 480],
       "credentials": {
         "postgres": {
-          "id": "deals-postgres-cred",
+          "id": "ixK5tYWyxjm8Bp0C",
           "name": "Deals PostgreSQL"
         }
       }

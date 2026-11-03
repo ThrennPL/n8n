@@ -490,7 +490,29 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
+async function initDbSettings() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS system_settings (
+        key VARCHAR(50) PRIMARY KEY,
+        value TEXT
+      );
+    `);
+    if (process.env.TELEGRAM_CHAT_ID) {
+      await pool.query(`
+        INSERT INTO system_settings (key, value)
+        VALUES ('TELEGRAM_CHAT_ID', $1)
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+      `, [process.env.TELEGRAM_CHAT_ID]);
+      console.log(`[INIT] Zsynchronizowano TELEGRAM_CHAT_ID (${process.env.TELEGRAM_CHAT_ID}) z system_settings.`);
+    }
+  } catch (err) {
+    console.warn('[WARN] Nie udało się zainicjalizować system_settings:', err.message);
+  }
+}
+
+server.listen(PORT, async () => {
+  await initDbSettings();
   console.log(`==========================================================`);
   console.log(` [DEALS RADAR DASHBOARD] Serwer aktywny na http://localhost:${PORT}`);
   console.log(`==========================================================`);
