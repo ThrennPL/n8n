@@ -67,10 +67,50 @@ flowchart TD
 
 ### 3. Workflow C: Notification Router (`zHiE7hzmABnTIh6F`)
 * **Plik:** [`04_development/workflow_c_router.json`](/processes/proc_001_deals_radar/04_development/workflow_c_router.json)
-* **Węzeł Switch v3:** Rozdziela oferty wg reguł:
-  * **Wyjście 0 (Pilne / Błędy cenowe):** Score $\ge$ 80 lub `price_error` -> natychmiastowy alert Push przez węzeł Telegram (`n8n-nodes-base.telegram`) oraz karta w Plance.
+* **Węzeł Switch v3 & Filtr Telegram:** Rozdziela oferty wg reguł:
+  * **Wyjście 0 (Pilne / Okazje):** Score $\ge$ 80 -> trafia do węzła `Format Urgent Payload` z filtrem reguł Telegrama (`TELEGRAM_RULES`), a następnie tworzy kartę w Plance.
   * **Wyjście 1 (Umiarkowane okazje):** Score 50–79 -> karta w Plance w kolumnie dziennego digestu.
   * **Wyjście 2 (Odrzucone / Fallback):** Score < 50 -> automatyczne oznaczenie jako `IGNORED` w bazie danych.
+
+### 4. Workflow D: Queue Drainer (`xHaLwlIJK55OGoQs`)
+* **Plik:** [`04_development/workflow_d_drainer.json`](/processes/proc_001_deals_radar/04_development/workflow_d_drainer.json)
+* **Rola:** Osobny proces czyszczący, uruchamiany co 30 minut (lub na żądanie z Dashboardu). W kontrolowanej pętli (do 10 partii po 10 ofert z pauzą 15s) wywołuje Workflow B do wyczerpania kolejki `NEW`, a na koniec uruchamia Workflow C w celu rozładowania `EVALUATED`. Zapobiega akumulacji "górki" ofert i chroni instancję n8n przed przeciążeniem pamięci RAM.
+
+---
+
+## ⚙️ Konfiguracja Reguł Powiadomień Telegram
+
+Filtrowanie alertów Telegram jest zdefiniowane bezpośrednio na poziomie mikroprocesu **Workflow C** (w węźle `Format Urgent Payload`), co zapewnia separację logiki biznesowej procesu od globalnego pliku `.env`.
+
+### Domyślna konfiguracja użytkownika:
+Powiadomienia na Telegram wysyłane są **wyłącznie** dla ofert spełniających warunki:
+* **Kategoria `ai_services`** $\rightarrow$ `deal_score` $\ge$ **80**
+* **Kategoria `hardware_it`** $\rightarrow$ `deal_score` $\ge$ **95**
+
+Wszystkie pozostałe okazje (np. Gaming, błędy cenowe w innych kategoriach czy IT ze scorem 80–94) są zapisywane w bazie i trafiają na tablicę Planka, ale **nie generują powiadomienia na telefonie**.
+
+### Jak dostosować progi i dodać kategorie?
+Otwórz w edytorze n8n (lub w pliku [`04_development/workflow_c_router.json`](/processes/proc_001_deals_radar/04_development/workflow_c_router.json)) węzeł **`Format Urgent Payload`**:
+
+```javascript
+// =========================================================================
+// REGULY POWIADOMIEN TELEGRAM (KONFIGURACJA FILTRÓW)
+// Minimalne progi Deal Score (1-100) dla powiadomień Telegram.
+// Kategorie niewymienione poniżej NIE BĘDĄ wysyłane na Telegram.
+// =========================================================================
+const TELEGRAM_RULES = {
+  ai_services: 80,   // AI / Usługi: powiadomienie tylko gdy score >= 80
+  hardware_it: 95,   // Sprzęt IT: powiadomienie tylko gdy score >= 95
+  // gaming: 90,     // Przykład: odkomentuj, aby otrzymywać gry o score >= 90
+};
+
+// Flaga: czy dopuszczać spektakularne błędy cenowe z innych kategorii?
+// false = TYLKO powyższe reguły (AI >= 80 i IT >= 95)
+// true  = powyższe reguły ORAZ dowolny błąd cenowy o score >= 80
+const NOTIFY_ANY_PRICE_ERROR = false;
+```
+Po edycji w kodzie zapisz workflow lub uruchom `powershell -File tools/n8n/deploy-deals-radar.ps1`.
+
 
 ---
 
