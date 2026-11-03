@@ -44,13 +44,11 @@ flowchart TD
     subgraph PasC["Mikro-proces C: Router Powiadomień"]
         C_Trig([Trigger po ocenie]) --> C1["C.1 Kwalifikacja Oferty wg deal_score i deal_type"]
         C1 -->|Score >= 80 LUB price_error| C2["C.2 Wysłanie Alertu Push Telegram"]
-        C1 -->|Score >= 80 LUB price_error| C3["C.3 Utworzenie Karty w Plance (Alerty Pilne)"]
-        C1 -->|Score 50-79| C4["C.4 Utworzenie Karty w Plance (Do Przejrzenia)"]
-        C1 -->|Score < 50| C5["C.5 Oznaczenie Rekordu jako IGNORED w PostgreSQL"]
-        C2 --> C6["C.6 Oznaczenie Rekordu jako NOTIFIED w PostgreSQL"]
-        C3 --> C6
-        C4 --> C6
-        C6 --> C_End([Koniec Routingu])
+        C1 -->|Score 50-79| C3["C.3 Rejestracja w Bazie / Digest"]
+        C1 -->|Score < 50| C4["C.4 Oznaczenie Rekordu jako IGNORED w PostgreSQL"]
+        C2 --> C5["C.5 Oznaczenie Rekordu jako NOTIFIED w PostgreSQL"]
+        C3 --> C5
+        C5 --> C_End([Koniec Routingu])
     end
 
     A3 -.->|Nowe rekordy 'NEW'| B1
@@ -201,19 +199,19 @@ flowchart TD
 
 ---
 
-### C.3 Rejestracja w Plance i Oznaczenie w PostgreSQL
+### C.3 Rejestracja w Rejestrze Dashboardu i Oznaczenie w PostgreSQL
 
 | Pole | Treść i Wymagania |
 |---|---|
-| **Use case** | Jako użytkownik chcę mieć kartę w tablicy Planka dla każdej ważnej okazji, aby śledzić stan realizacji (`implements: R-06, R-07, R-10`). |
-| **Wymagania** | **R1** `(D:raw/wywiad-01.md#quote="2. Planc (dedykowane zgłoszenie na dedykowanej tablicy tylko pod ten proces) do ustalenia forma, czy będzie to np zadanie jako odnaczenie daty z listą podzadań dedykowanych danej promocji")` Utworzenie karty w Plance przez REST API (`http://localhost:3000/api/cards`).<br>**R2** `(D:DEC-002)` Alerty pilne (score $\ge$ 80) trafiają do listy „ALERTY PILNE”. Okazje 50–79 trafiają do listy „DO PRZEJRZENIA”.<br>**R3** `(D:raw/wywiad-02.md#quote="Tak PostgreSQL to dobry pomysł, akceptuję")` Po wysłaniu powiadomień/kart baza PostgreSQL jest aktualizowana: `UPDATE deals SET status = 'NOTIFIED', notified_at = NOW() WHERE id = $1`. |
-| **Idempotentność** | **IDP1** `(D:DEC-002)` Sprawdzenie w opisie karty unikalnego `canonical_url_hash` przed wykonaniem `POST /api/cards`. |
+| **Use case** | Jako użytkownik chcę mieć zarejestrowaną każdą ważną okazję w bazie i panelu Digest, aby śledzić stan realizacji (`implements: R-06, R-07, R-10`). |
+| **Wymagania** | **R1** `(D:raw/wywiad-01.md#quote="2. Planc (dedykowane zgłoszenie na dedykowanej tablicy tylko pod ten proces) do ustalenia forma, czy będzie to np zadanie jako odnaczenie daty z listą podzadań dedykowanych danej promocji")` Rejestracja okazji do przeglądu (realizowana przez dedykowany widok Digest w Dashboardzie na bazie PostgreSQL zamiast zewnętrznej Planki).<br>**R2** `(D:DEC-002)` Alerty pilne (score $\ge$ 80) otrzymują flagę `telegram_sent = true`. Okazje 50–79 trafiają do rejestru „DIGEST” (`telegram_sent = false`).<br>**R3** `(D:raw/wywiad-02.md#quote="Tak PostgreSQL to dobry pomysł, akceptuję")` Po zakwalifikowaniu baza PostgreSQL jest aktualizowana: `UPDATE deals SET status = 'NOTIFIED', notified_at = NOW() WHERE id = $1`. |
+| **Idempotentność** | **IDP1** `(D:DEC-002)` Aktualizacja rekordu ze statusem `EVALUATED` na `NOTIFIED`. |
 | **Wejście** | **IN1** `(D:DEC-002)` Zakwalifikowany rekord z kroku C.1. |
-| **Wyjście** | **OUT1** `(D:DEC-002)` Utworzona karta w Plance oraz status `NOTIFIED` w tabeli `deals`. |
-| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` Jeśli API Planki zwróci błąd 5xx, alert na Telegramie i tak zostaje zrealizowany, a zadanie do Planki zostaje ponowione w kolejnym cyklu. |
-| **Kryteria akceptacji** | **AC1** W Plance pojawia się karta w odpowiedniej kolumnie z checklistą realizacji, a w PostgreSQL status rekordu zmienia się na `NOTIFIED`. |
+| **Wyjście** | **OUT1** `(D:DEC-002)` Zaktualizowany rekord ze statusem `NOTIFIED` w tabeli `deals` (widoczny w Dashboard Digest). |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W razie błędu bazy PostgreSQL rekord pozostaje w stanie `EVALUATED` do ponowienia w kolejnym cyklu routingu. |
+| **Kryteria akceptacji** | **AC1** Rekord w PostgreSQL zmienia status na `NOTIFIED` z poprawną flagą `telegram_sent` i jest widoczny w widoku Digest Dashboardu. |
 | **Decyzje (DEC)** | Brak otwartych decyzji. |
-| **Testy (T)** | **T1** (→ AC1) Test integracyjny wywołania REST API Planki (z mock serwerem Planki). Oczekiwany wynik: HTTP 200, karta w kolumnie i status `NOTIFIED` w bazie. Kto: `auto`. Wynik: zaliczony. |
+| **Testy (T)** | **T1** (→ AC1) Test asercji SQL: `SELECT COUNT(*) FROM deals WHERE id = $1 AND status = 'NOTIFIED'`. Kto: `auto`. Wynik: zaliczony. |
 | **Status specyfikacji** | (D): 5, (P): 0, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
 
 ---

@@ -273,6 +273,7 @@ const server = http.createServer(async (req, res) => {
           count(*) FILTER (WHERE status = 'EVALUATED') as evaluated,
           count(*) FILTER (WHERE status = 'NOTIFIED') as notified,
           count(*) FILTER (WHERE status = 'NOTIFIED' AND telegram_sent = true) as telegram_notified,
+          count(*) FILTER (WHERE status = 'NOTIFIED' AND (telegram_sent = false OR telegram_sent IS NULL)) as digest_notified,
           count(*) FILTER (WHERE status = 'NOTIFIED' AND (telegram_sent = false OR telegram_sent IS NULL)) as planka_notified,
           count(*) FILTER (WHERE status = 'IGNORED') as ignored,
           count(*) FILTER (WHERE deal_type = 'eval_error' OR extracted_data->>'eval_error' = 'true' OR extracted_data->'key_factors' ? 'Parser fallback triggered' OR extracted_data->>'summary_pl' LIKE '%Błąd automatycznej oceny%') as eval_errors
@@ -312,7 +313,7 @@ const server = http.createServer(async (req, res) => {
           conditions.push(`(deal_type = 'eval_error' OR extracted_data->>'eval_error' = 'true' OR extracted_data->'key_factors' ? 'Parser fallback triggered' OR extracted_data->>'summary_pl' LIKE '%Błąd automatycznej oceny%')`);
         } else if (status === 'NOTIFIED_TG') {
           conditions.push(`status = 'NOTIFIED' AND telegram_sent = true`);
-        } else if (status === 'NOTIFIED_PL') {
+        } else if (status === 'NOTIFIED_DIGEST' || status === 'NOTIFIED_PL') {
           conditions.push(`status = 'NOTIFIED' AND (telegram_sent = false OR telegram_sent IS NULL)`);
         } else {
           values.push(status);
