@@ -214,6 +214,10 @@
           <span id="modal-score" class="font-bold text-base px-2.5 py-0.5 rounded-full">-</span>
         </div>
         <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-400 uppercase">Kategoria:</span>
+          <span id="modal-category" class="font-bold text-sm text-indigo-400">-</span>
+        </div>
+        <div class="flex items-center justify-between">
           <span class="text-xs text-slate-400 uppercase">Typ Okazji:</span>
           <span id="modal-type" class="font-mono text-sm text-blue-400">-</span>
         </div>
@@ -332,6 +336,17 @@
           const sourceBadge = getSourceBadge(d.source);
           const statusBadge = getStatusBadge(d.status);
           const scoreBadge = getScoreBadge(d.deal_score);
+          const ext = typeof d.extracted_data === 'string' ? JSON.parse(d.extracted_data) : (d.extracted_data || {});
+          const cat = ext.category || '';
+
+          const catBadgeMap = {
+            ai_services: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-900/50 text-purple-300 border border-purple-700/50">🤖 AI</span>',
+            hardware_it: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-900/50 text-blue-300 border border-blue-700/50">💻 IT</span>',
+            gaming: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-pink-900/50 text-pink-300 border border-pink-700/50">🎮 GAME</span>',
+            electronics_rtv: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-900/50 text-amber-300 border border-amber-700/50">📺 RTV</span>',
+            appliances_agd: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-900/50 text-orange-300 border border-orange-700/50">☕ AGD</span>',
+            other: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/50">📦 INNE</span>'
+          };
 
           return `
             <tr class="hover:bg-slate-700/30 transition ${isSelected ? 'bg-blue-950/20' : ''}">
@@ -341,10 +356,13 @@
               <td class="py-3 px-3 font-mono text-xs text-slate-400">#${d.id}</td>
               <td class="py-3 px-3">${sourceBadge}</td>
               <td class="py-3 px-4 font-medium">
-                <a href="${d.url}" target="_blank" class="hover:text-blue-400 transition flex items-center space-x-1 group">
-                  <span class="line-clamp-1">${escapeHtml(d.title)}</span>
-                  <span class="text-xs text-slate-500 group-hover:text-blue-400">↗</span>
-                </a>
+                <div class="flex items-center space-x-2">
+                  ${catBadgeMap[cat] || ''}
+                  <a href="${d.url}" target="_blank" class="hover:text-blue-400 transition flex items-center space-x-1 group">
+                    <span class="line-clamp-1">${escapeHtml(d.title)}</span>
+                    <span class="text-xs text-slate-500 group-hover:text-blue-400">↗</span>
+                  </a>
+                </div>
               </td>
               <td class="py-3 px-3 text-center">${scoreBadge}</td>
               <td class="py-3 px-3 text-center">${statusBadge}</td>
@@ -624,6 +642,17 @@
       scoreEl.className = 'font-bold text-sm px-2.5 py-0.5 rounded-full ' + (score >= 80 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-blue-500/20 text-blue-300');
 
       document.getElementById('modal-type').innerText = deal.deal_type || ext.deal_type || 'other';
+      
+      const categoryLabels = {
+        ai_services: '🤖 AI / Usługi Cyfrowe',
+        hardware_it: '💻 Sprzęt IT / Komputery',
+        gaming: '🎮 Gaming & Konsole',
+        electronics_rtv: '📺 RTV & Elektronika (Tylko błąd cenowy)',
+        appliances_agd: '☕ AGD & Dom (Tylko błąd cenowy)',
+        other: '🚨 Inne / Błąd cenowy'
+      };
+      const cat = ext.category || 'other';
+      document.getElementById('modal-category').innerText = categoryLabels[cat] || cat;
       document.getElementById('modal-summary').innerText = ext.summary_pl || 'Brak opisu.';
 
       const factorsList = document.getElementById('modal-factors');

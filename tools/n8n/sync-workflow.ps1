@@ -4,7 +4,8 @@ param(
     [string]$Action,
 
     [string]$WorkflowId,
-    [string]$Process
+    [string]$Process,
+    [string]$File = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -51,7 +52,8 @@ elseif ($Action -eq "pull") {
     }
     $targetDir = Join-Path $repoRoot "processes\$Process\04_development"
     if (-not (Test-Path $targetDir)) { New-Item -ItemType Directory -Force -Path $targetDir | Out-Null }
-    $targetFile = Join-Path $targetDir "workflow.json"
+    $fileName = if ($File) { $File } else { "workflow.json" }
+    $targetFile = Join-Path $targetDir $fileName
 
     $uri = "$n8nBaseUrl/api/v1/workflows/$WorkflowId"
     Write-Host "Pobieranie workflow $WorkflowId z n8n..." -ForegroundColor Yellow
@@ -70,7 +72,8 @@ elseif ($Action -eq "push") {
         Write-Host "[BLAD] Wymagane parametry: -WorkflowId oraz -Process" -ForegroundColor Red
         exit 1
     }
-    $sourceFile = Join-Path $repoRoot "processes\$Process\04_development\workflow.json"
+    $fileName = if ($File) { $File } else { "workflow.json" }
+    $sourceFile = Join-Path $repoRoot "processes\$Process\04_development\$fileName"
     if (-not (Test-Path $sourceFile)) {
         Write-Host "[BLAD] Plik zrodlowy nie istnieje: $sourceFile" -ForegroundColor Red
         exit 1
@@ -96,7 +99,7 @@ elseif ($Action -eq "push") {
     }
 
     $body = Get-Content $sourceFile -Raw
-    $res = Invoke-RestMethod -Uri $uri -Method Patch -Headers $headers -Body $body
+    $res = Invoke-RestMethod -Uri $uri -Method Put -Headers $headers -Body $body
     $newVer = $res.data.versionId
     Write-Host "[SUKCES] Workflow zaktualizowany na serwerze n8n! Nowy versionId: $newVer" -ForegroundColor Green
 }

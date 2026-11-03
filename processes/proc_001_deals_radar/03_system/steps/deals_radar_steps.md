@@ -189,7 +189,7 @@ flowchart TD
 | Pole | Treść i Wymagania |
 |---|---|
 | **Use case** | Jako użytkownik chcę natychmiast otrzymać wiadomość na Telegramie z podsumowaniem i checklistą, aby szybko skorzystać z okazji (`implements: R-06, R-09`). |
-| **Wymagania** | **R1** `(D:raw/wywiad-01.md#quote="1: Tak, Telegram jest ok, ale też dodatkowo Planc (dedykowane zgłoszenie na dedykowanej tablicy tylko pod ten proces) do ustalenia forma czy będą to pojedyńcze zadania per goldenshot")` Wysłanie powiadomienia przez węzeł Telegram w n8n.<br>**R2** `(D:DEC-002)` Wiadomość sformatowana w Markdown wg wzorca z ADR-04 (Usługa, Cena promocyjna, Rabat %, Deal Score, Checklista kroków, Link). |
+| **Wymagania** | **R1** `(D:raw/wywiad-01.md#quote="1: Tak, Telegram jest ok, ale też dodatkowo Planc (dedykowane zgłoszenie na dedykowanej tablicy tylko pod ten proces) do ustalenia forma czy będą to pojedyńcze zadania per goldenshot")` Wysłanie powiadomienia przez węzeł Telegram w n8n.<br>**R2** `(D:DEC-002)` Wiadomość sformatowana w Markdown wg wzorca z ADR-04 (Usługa, Cena promocyjna, Rabat %, Deal Score, Checklista kroków, Link).<br>**R3** `(D:raw/wywiad-03.md#quote="3. Tak")` Wiadomość zawiera w nagłówku wyróżnik kategorii z emoji: `[🤖 AI / USŁUGI]`, `[💻 SPRZĘT IT]`, `[🎮 GAMING]`, `[📺 RTV / BŁĄD]`, `[☕ AGD / BŁĄD]` lub `[🚨 BŁĄD CENOWY]`. |
 | **Idempotentność** | **IDP1** `(D:DEC-002)` Weryfikacja flagi `status != 'NOTIFIED'` przed wysłaniem. |
 | **Wejście** | **IN1** `(D:DEC-002)` Obiekt ze ścieżki `URGENT_PUSH` z kroku C.1. |
 | **Wyjście** | **OUT1** `(D:DEC-002)` Potwierdzenie dostarczenia z Telegram Bot API (message_id). |

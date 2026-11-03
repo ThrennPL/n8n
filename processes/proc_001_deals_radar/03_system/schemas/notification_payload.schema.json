@@ -24,6 +24,14 @@
     "deal_score": {
       "type": "integer"
     },
+    "category": {
+      "type": "string",
+      "enum": ["ai_services", "hardware_it", "gaming", "electronics_rtv", "appliances_agd", "other"]
+    },
+    "category_label": {
+      "type": "string",
+      "description": "Sformatowany nagłówek z emoji, np. [🤖 AI / USŁUGI], [💻 SPRZĘT IT], [☕ AGD / BŁĄD]"
+    },
     "deal_type": {
       "type": "string"
     },

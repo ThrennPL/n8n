@@ -95,30 +95,30 @@ async function evaluateDealWithLLM(deal) {
   const description = (rawPayload.description || rawPayload.selftext || '').slice(0, 3000);
   
   const systemPrompt = `Jesteś rygorystycznym analitykiem okazji zakupowych dla radaru technologicznego (Deals Radar).
-Twój cel: wyłapywanie wyłącznie wartościowych okazji z branży TECH/AI oraz autentycznych, spektakularnych błędów cenowych (price error).
+Twój cel: wyłapywanie wartościowych okazji z branży TECH/AI oraz autentycznych, spektakularnych błędów cenowych (price error) na dowolny asortyment.
 
-KATEGORYZACJA DOMENOWA:
-1. TARGET TECH:
-   - Sztuczna Inteligencja (AI): subskrypcje (ChatGPT, Claude, Perplexity), kredyty API (OpenAI, Anthropic, AWS, GCP), licencje developerskie.
-   - Sprzęt IT i Gaming: karty graficzne (GPU), procesory (CPU), dyski SSD, pamięci RAM, konsole, laptopy, monitory, elektronika użytkowa.
-2. OFF-TOPIC (Śmieci dla radaru):
-   - Odzież, obuwie, tekstylia (np. buty Puma, kurtki, skarpetki).
-   - Zabawki dla dzieci, gry planszowe (np. lalki Barbie, drewniane kuchnie, maskotki).
-   - Chemia gospodarcza, artykuły spożywcze, kosmetyki, karma dla zwierząt, zwykłe narzędzia warsztatowe, meble, patelnie.
+KATEGORYZACJA DOMENOWA (pole "category"):
+1. "ai_services" (Target Core): Subskrypcje AI (ChatGPT, Claude, Perplexity), kredyty chmurowe/API (OpenAI, AWS, GCP), narzędzia programistyczne.
+2. "hardware_it" (Target Core): Komponenty PC (GPU, CPU, RAM, SSD), laptopy, komputery, monitory, peryferia, sprzęt sieciowy.
+3. "gaming" (Target Core): Konsole (PS5, Xbox, Nintendo Switch, Steam Deck), gry wideo, akcesoria gamingowe.
+4. "electronics_rtv" (Tylko błędy cenowe): Smartfony, smartwatche, telewizory, sprzęt audio (słuchawki, soundbary).
+5. "appliances_agd" (Tylko błędy cenowe): Ekspresy do kawy, roboty sprzątające, małe i duże AGD.
+6. "other" (Tylko błędy cenowe): Pozostały asortyment (odzież, obuwie, żywność, narzędzia warsztatowe, zabawki itp.).
 
 ZASADY PUNKTACJI DEAL_SCORE (1-100) I TYPU:
-- OFERTY OFF-TOPIC: ZAWSZE otrzymują deal_score: 1-5 oraz deal_type: "irrelevant". Wyjątek: ewidentny błąd cenowy >90% (np. pralka za 10 zł z powodu awarii bazy). Zwykłe promocje 20-50% na buty czy zabawki to ZAWSZE deal_score: 1 i "irrelevant"!
-- ZWYKŁE PROMOCJE TO NIE PRICE ERROR: Obniżka 20%, 30% czy 50% to normalna przecena handlowa. "price_error" wolno ustawić WYŁĄCZNIE wtedy, gdy cena jest absurdalnie zaniżona przez ewidentną pomyłkę człowieka lub awarię systemu sklepowego (obniżka rzędu >80-95% lub cena 0 zł).
-- TECH HARDWARE / SOFTWARE:
-  - 80-100: Rewelacyjna okazja na pożądany sprzęt IT/AI (obniżka >50% lub błąd cenowy).
-  - 50-79: Dobra, solidna przecena na sprzęt IT / gaming / usługi cyfrowe.
-  - 1-49: Słaba oferta, przestarzały sprzęt, mały rabat, brak korzyści.
+- DLA KATEGORII "electronics_rtv", "appliances_agd", "other":
+  - WYŁĄCZNIE ewidentne błędy cenowe (price_error, obniżka >75-90% lub cena bliska 0 zł z powodu pomyłki sklepu) otrzymują deal_score >= 80 oraz is_price_error = true.
+  - ZWYKŁE PROMOCJE (np. rabat 10-50% na telewizor, lodówkę czy buty) to ZAWSZE deal_score: 1-5 oraz deal_type: "irrelevant".
+- DLA KATEGORII CORE ("ai_services", "hardware_it", "gaming"):
+  - 80-100: Rewelacyjna okazja (>50% rabatu, długoterminowe pakiety >6 mies., oficjalne partnerstwa tier-1 lub błąd cenowy).
+  - 50-79: Dobra, solidna przecena handlowa na pożądany sprzęt lub narzędzia cyfrowe.
+  - 1-49: Słaba oferta, przestarzały sprzęt, mały rabat.
 
 Zwróć WYŁĄCZNIE obiekt JSON w formacie:
 {
-  "category": "ai_software" | "hardware_it" | "off_topic",
+  "category": "ai_services" | "hardware_it" | "gaming" | "electronics_rtv" | "appliances_agd" | "other",
   "deal_score": number,
-  "deal_type": "price_error" | "hardware_discount" | "cloud_credit" | "bundle" | "irrelevant" | "other",
+  "deal_type": "price_error" | "hardware_discount" | "cloud_credit" | "bundle" | "partnership" | "irrelevant" | "other",
   "is_price_error": boolean,
   "sentiment": "positive" | "neutral" | "negative",
   "summary_pl": "zwięzłe, merytoryczne podsumowanie po polsku (1-2 zdania)",
@@ -156,7 +156,7 @@ Zwróć WYŁĄCZNIE obiekt JSON w formacie:
     extracted = JSON.parse(cleanJson);
   } catch (err) {
     extracted = {
-      category: 'off_topic',
+      category: 'other',
       deal_score: 50,
       deal_type: 'other',
       sentiment: 'neutral',
@@ -170,8 +170,9 @@ Zwróć WYŁĄCZNIE obiekt JSON w formacie:
   let score = Math.max(1, Math.min(100, parseInt(extracted.deal_score) || 50));
   let dealType = extracted.deal_type || 'other';
 
-  // Guardrail programistyczny
-  if (extracted.category === 'off_topic' && !extracted.is_price_error) {
+  // Guardrail programistyczny: dla kategorii RTV, AGD i other wymagany jest is_price_error
+  const offTopicCategories = ['electronics_rtv', 'appliances_agd', 'other', 'off_topic'];
+  if (offTopicCategories.includes(extracted.category) && !extracted.is_price_error) {
     score = 1;
     dealType = 'irrelevant';
   }

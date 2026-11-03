@@ -4,6 +4,18 @@
   "description": "Schemat struktury wyjściowej z modelu LLM (Structured Outputs)",
   "type": "object",
   "properties": {
+    "category": {
+      "type": "string",
+      "enum": [
+        "ai_services",
+        "hardware_it",
+        "gaming",
+        "electronics_rtv",
+        "appliances_agd",
+        "other"
+      ],
+      "description": "Kategoria tematyczna: ai_services, hardware_it, gaming, electronics_rtv, appliances_agd, other (P:raw/wywiad-03.md#quote=\"Odpowiedzi: 1: A\")"
+    },
     "deal_title": {
       "type": "string"
     },
