@@ -464,7 +464,43 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 8. SERWOWANIE PLIKÓW STATYCZNYCH
+    // 9. WYZWOLENIE WORKFLOW D (QUEUE DRAINER)
+    if (method === 'POST' && pathname === '/api/actions/drain-queue') {
+      let n8nMsg = 'Triggered';
+      try {
+        const n8nRes = await fetch('http://127.0.0.1:5678/webhook/trigger-drainer', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        const n8nData = await n8nRes.json();
+        n8nMsg = n8nData.message || 'Workflow was started';
+      } catch (err) {
+        console.error('Błąd wywołania drainera n8n:', err.message);
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: true, message: n8nMsg }));
+      return;
+    }
+
+    // 10. POBRANIE STATYSTYK KOLEJKI
+    if (method === 'GET' && pathname === '/api/queue-stats') {
+      const statsRes = await pool.query(`
+        SELECT status, count(*)::int as count 
+        FROM deals 
+        GROUP BY status;
+      `);
+      const counts = { NEW: 0, EVALUATED: 0, NOTIFIED: 0, IGNORED: 0 };
+      for (const row of statsRes.rows) {
+        counts[row.status] = row.count;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(counts));
+      return;
+    }
+
+    // 11. SERWOWANIE PLIKÓW STATYCZNYCH
     let filePath = path.join(__dirname, 'public', pathname === '/' ? 'index.html' : pathname);
     if (!fs.existsSync(filePath)) {
       filePath = path.join(__dirname, 'public', 'index.html');

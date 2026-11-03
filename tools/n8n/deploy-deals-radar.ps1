@@ -82,7 +82,8 @@ $existingWfs = (Invoke-RestMethod -Uri "$n8nBaseUrl/api/v1/workflows" -Method Ge
 $workflowsToDeploy = @(
     @{ File = "workflow_a_ingestion.json"; Name = "Deals Radar - A: Ingestion & Deduplication" },
     @{ File = "workflow_b_evaluator.json"; Name = "Deals Radar - B: LLM Evaluation" },
-    @{ File = "workflow_c_router.json"; Name = "Deals Radar - C: Notification Router" }
+    @{ File = "workflow_c_router.json"; Name = "Deals Radar - C: Notification Router" },
+    @{ File = "workflow_d_drainer.json"; Name = "Deals Radar - D: Queue Drainer" }
 )
 
 $repoRoot = (Resolve-Path "$PSScriptRoot\..\..").Path

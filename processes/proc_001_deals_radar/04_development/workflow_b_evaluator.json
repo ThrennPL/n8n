@@ -28,6 +28,19 @@
     },
     {
       "parameters": {
+        "httpMethod": "POST",
+        "path": "trigger-evaluator",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "b-webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [60, 600]
+    },
+    {
+      "parameters": {
         "operation": "executeQuery",
         "query": "SELECT id, canonical_url_hash, source, title, url, raw_payload FROM deals WHERE status = 'NEW' ORDER BY created_at DESC LIMIT 10;",
         "options": {}
@@ -144,6 +157,17 @@
       ]
     },
     "Schedule Trigger (5m)": {
+      "main": [
+        [
+          {
+            "node": "Fetch NEW Deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Trigger": {
       "main": [
         [
           {

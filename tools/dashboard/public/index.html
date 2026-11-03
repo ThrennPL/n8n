@@ -37,6 +37,9 @@
       <button id="btn-ingest" onclick="triggerIngestion()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-semibold flex items-center space-x-2 transition shadow shadow-emerald-600/30">
         <span>⚡ Uruchom Ingestię</span>
       </button>
+      <button id="btn-drain" onclick="triggerDrainQueue()" class="px-3.5 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-sm font-semibold flex items-center space-x-2 transition shadow shadow-purple-600/30" title="Rozładuj do 100 oczekujących ofert w pętli Workflow D">
+        <span>🌊 Rozładuj kolejkę (D)</span>
+      </button>
       <button id="btn-eval-batch" onclick="triggerBatchEval()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-semibold flex items-center space-x-2 transition shadow shadow-blue-600/30">
         <span>🧠 Oceń partię (LM Studio)</span>
       </button>
@@ -649,6 +652,25 @@
         setTimeout(loadData, 2000);
       } catch (err) {
         showToast('Błąd uruchamiania routera: ' + err.message, '❌');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-50');
+      }
+    }
+
+    async function triggerDrainQueue() {
+      const btn = document.getElementById('btn-drain');
+      btn.disabled = true;
+      btn.classList.add('opacity-50');
+      showToast('Uruchamianie Workflow D (Queue Drainer) w n8n...', '⏳');
+
+      try {
+        const res = await fetch(`${API_BASE}/api/actions/drain-queue`, { method: 'POST' });
+        const data = await res.json();
+        showToast('Workflow D (Queue Drainer) wystartował w tle!', '🌊');
+        setTimeout(loadData, 3000);
+      } catch (err) {
+        showToast('Błąd uruchamiania drainera: ' + err.message, '❌');
       } finally {
         btn.disabled = false;
         btn.classList.remove('opacity-50');

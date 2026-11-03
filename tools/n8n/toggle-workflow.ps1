@@ -9,6 +9,12 @@ param(
 $n8nBaseUrl = $env:N8N_BASE_URL
 if (-not $n8nBaseUrl) { $n8nBaseUrl = "http://127.0.0.1:5678" }
 $apiKey = $env:N8N_LOCAL_API_KEY_TMD
+if (-not $apiKey) {
+    $apiKey = [System.Environment]::GetEnvironmentVariable("N8N_LOCAL_API_KEY_TMD", "User")
+}
+if (-not $apiKey) {
+    $apiKey = [System.Environment]::GetEnvironmentVariable("N8N_LOCAL_API_KEY_TMD", "Machine")
+}
 
 $headers = @{
     "X-N8N-API-KEY" = $apiKey

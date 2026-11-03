@@ -41,7 +41,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT d.id, d.canonical_url_hash, d.source, d.title, d.url, d.deal_score, d.deal_type, d.extracted_data, COALESCE((SELECT value FROM system_settings WHERE key = 'TELEGRAM_CHAT_ID'), '') as chat_id FROM deals d WHERE d.status = 'EVALUATED' ORDER BY d.deal_score DESC, d.evaluated_at DESC LIMIT 10;",
+        "query": "SELECT d.id, d.canonical_url_hash, d.source, d.title, d.url, d.deal_score, d.deal_type, d.extracted_data, COALESCE((SELECT value FROM system_settings WHERE key = 'TELEGRAM_CHAT_ID'), '') as chat_id FROM deals d WHERE d.status = 'EVALUATED' ORDER BY d.deal_score DESC, d.evaluated_at DESC LIMIT 50;",
         "options": {}
       },
       "id": "c-postgres-fetch-evaluated",
