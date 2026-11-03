@@ -136,11 +136,11 @@ flowchart TD
 | Pole | Treść i Wymagania |
 |---|---|
 | **Use case** | Jako analityk chcę przeanalizować okazję przez model LLM, aby wyekstrahować parametry cenowe i obliczyć `deal_score` (`implements: R-02, R-03, R-06, R-07, R-08`). |
-| **Wymagania** | **R1** `(D:DEC-001)` Wywołanie lokalnego modelu `qwen2.5-7b-instruct-1m` w LM Studio (`${LM_STUDIO_URL:-http://localhost:1234}/v1`).<br>**R2** `(D:DEC-002)` Użycie promptu wg `prompts/deals_eval_prompt.md` z temperaturą `0.0`.<br>**R3** `(D:DEC-002)` Wymuszenie formatu JSON zgodnego ze schematem `deal_extracted.schema.json`. |
+| **Wymagania** | **R1** `(D:DEC-001)` Wywołanie lokalnego modelu `qwen.qwen2.5-14b-instruct` w LM Studio (`${LM_STUDIO_URL:-http://localhost:1234}/v1`).<br>**R2** `(D:DEC-002)` Użycie promptu v2.0 wg `prompts/deals_eval_prompt.md` z temperaturą `0.0` oraz regułami wykluczającymi (*Negative Constraints*).<br>**R3** `(D:DEC-002)` Wymuszenie formatu JSON zgodnego ze schematem `deal_extracted.schema.json` v2.0 (zawierającego `promo_price`, `regular_price`, `discount_pct`, `coupon_code`, `merchant`, `requirements`, `verdict_rationale`). |
 | **Idempotentność** | **IDP1** `(D:DEC-002)` Temperatura = 0.0 gwarantuje determinizm oceny dla identycznych danych wejściowych. |
 | **Wejście** | **IN1** `(D:DEC-002)` Zhydratowany obiekt z kroku B.1. |
-| **Wyjście** | **OUT1** `(D:DEC-002)` Obiekt JSON ze scoringiem: `deal_score`, `deal_type`, `discount_pct`, `summary` itp. |
-| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W przypadku braku odpowiedzi z LM Studio (timeout > 90s), przełączenie na zapasowy model w chmurze (Gemini Flash) lub ponowienie w kolejnym cyklu. |
+| **Wyjście** | **OUT1** `(D:DEC-002)` Obiekt JSON ze scoringiem i danymi transakcyjnymi: `deal_score`, `deal_type`, `promo_price`, `coupon_code`, `merchant`, `requirements` itp. |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W przypadku braku odpowiedzi z LM Studio (timeout > 120s) lub błędu parsowania, przypisanie fallbacku `deal_score = 0`, `deal_type = 'eval_error'`, `category = 'error'`, `eval_error = true` bez blokowania kolejki. |
 | **Kryteria akceptacji** | **AC1** Odpowiedź modelu to 100% poprawny JSON walidujący się pozytywnie przeciwko `schemas/deal_extracted.schema.json`. |
 | **Decyzje (DEC)** | Brak otwartych decyzji. |
 | **Testy (T)** | **T1** (→ AC1) Ewaluacja na zestawie testowym `prompts/eval/deals_eval.json`. Oczekiwany wynik: 100% poprawnych struktur JSON. Kto: `auto`. Wynik: zaliczony. |

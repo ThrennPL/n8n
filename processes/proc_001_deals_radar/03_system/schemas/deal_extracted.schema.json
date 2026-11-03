@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "ExtractedDealEvaluation",
-  "description": "Schemat struktury wyjściowej z modelu LLM (Structured Outputs)",
+  "title": "ExtractedDealEvaluationV2",
+  "description": "Schemat struktury wyjściowej z modelu LLM (Structured Outputs) v2.0",
   "type": "object",
   "properties": {
     "category": {
@@ -12,74 +12,100 @@
         "gaming",
         "electronics_rtv",
         "appliances_agd",
-        "other"
+        "other",
+        "error"
       ],
-      "description": "Kategoria tematyczna: ai_services, hardware_it, gaming, electronics_rtv, appliances_agd, other (P:raw/wywiad-03.md#quote=\"Odpowiedzi: 1: A\")"
+      "description": "Kategoria tematyczna oferty po rygorystycznej filtracji domenowej"
     },
-    "deal_title": {
-      "type": "string"
-    },
-    "service": {
-      "type": "string",
-      "description": "Nazwa usługi AI, np. ChatGPT, Claude, Perplexity, Google Gemini"
-    },
-    "nominal_price": {
-      "type": "string",
-      "description": "Cena regularna z walutą, np. 960 PLN"
-    },
-    "promo_price": {
-      "type": "string",
-      "description": "Cena promocyjna z walutą, np. 0 PLN"
-    },
-    "discount_pct": {
+    "deal_score": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 100
-    },
-    "duration_months": {
-      "type": "integer",
-      "minimum": 0
+      "maximum": 100,
+      "description": "Punktacja atrakcyjności oferty w skali 1-100 (0 dla błędów oceny)"
     },
     "deal_type": {
       "type": "string",
       "enum": [
         "price_error",
-        "regional_pricing",
+        "hardware_discount",
+        "cloud_credit",
         "bundle",
         "partnership",
-        "educational",
-        "cloud_credit"
-      ]
+        "irrelevant",
+        "eval_error",
+        "other"
+      ],
+      "description": "Typ oferty i charakter promocji"
+    },
+    "is_price_error": {
+      "type": "boolean",
+      "description": "Flaga oznaczająca ewidentny, spektakularny błąd cenowy sklepu"
+    },
+    "sentiment": {
+      "type": "string",
+      "enum": ["positive", "neutral", "negative"],
+      "description": "Wydźwięk komentarzy społeczności i opłacalności"
+    },
+    "summary_pl": {
+      "type": "string",
+      "description": "Zwięzłe, merytoryczne podsumowanie po polsku (1-2 zdania)"
+    },
+    "key_factors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 4,
+      "description": "Główne argumenty za lub przeciw ofercie"
+    },
+    "estimated_risk": {
+      "type": "string",
+      "enum": ["low", "medium", "high"],
+      "description": "Poziom ryzyka anulowania zamówienia lub wątpliwości sprzedawcy"
+    },
+    "promo_price": {
+      "type": ["string", "null"],
+      "description": "Cena promocyjna z walutą, np. '219 zł' lub '£11.49'"
+    },
+    "regular_price": {
+      "type": ["string", "null"],
+      "description": "Cena wyjściowa/przekreślona lub rynkowa np. '399 zł' lub null"
+    },
+    "discount_pct": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Procentowa wartość zniżki lub null"
+    },
+    "coupon_code": {
+      "type": ["string", "null"],
+      "description": "Kod rabatowy do wpisania w koszyku lub null"
+    },
+    "merchant": {
+      "type": ["string", "null"],
+      "description": "Nazwa platformy lub sprzedawcy, np. 'Allegro', 'Amazon', 'AliExpress'"
     },
     "requirements": {
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Warunki konieczne do spełnienia (np. subskrypcja, start w określonym czasie)"
     },
-    "risk_level": {
+    "verdict_rationale": {
       "type": "string",
-      "enum": ["low", "medium", "high"]
-    },
-    "deal_score": {
-      "type": "integer",
-      "minimum": 1,
-      "maximum": 100
-    },
-    "summary": {
-      "type": "string"
+      "description": "Krótkie uzasadnienie decyzji modelu i przyznanego score"
     }
   },
   "required": [
-    "deal_title",
-    "service",
-    "nominal_price",
-    "promo_price",
-    "discount_pct",
-    "deal_type",
-    "risk_level",
+    "category",
     "deal_score",
-    "summary"
+    "deal_type",
+    "is_price_error",
+    "sentiment",
+    "summary_pl",
+    "key_factors",
+    "estimated_risk",
+    "verdict_rationale"
   ]
 }
-

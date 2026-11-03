@@ -3,10 +3,10 @@ id: "PROC-001-PROMPT-01"
 process_id: "proc_001_deals_radar"
 type: "PROMPT_SPEC"
 phase: "03_system"
-title: "Specyfikacja Promptu AI: Ekstrakcja i Scoring Promocji AI"
-version: "1.0.0"
+title: "Specyfikacja Promptu AI: Ekstrakcja, Kategoryzacja i Scoring Ofert v2.0"
+version: "2.0.0"
 created_at: "2026-11-02"
-updated_at: "2026-11-02"
+updated_at: "2026-11-03"
 author: "system-analyst"
 traceability:
   implements_requirements: ["R-02", "R-03", "R-06", "R-07"]
@@ -18,7 +18,7 @@ audit_summary:
 risks: []
 ---
 
-# Specyfikacja Promptu AI: Deals Evaluation & Scoring Prompt
+# Specyfikacja Promptu AI: Deals Evaluation & Scoring Prompt v2.0
 
 Powiązanie z krokiem n8n: `B.2` (Mikro-proces B: Ocena i Ekstrakcja LLM).
 
@@ -28,11 +28,11 @@ Powiązanie z krokiem n8n: `B.2` (Mikro-proces B: Ocena i Ekstrakcja LLM).
 
 | Parametr | Wartość | Uzasadnienie |
 |---|---|---|
-| **Dostawca / Runtime** | LM Studio (`${LM_STUDIO_URL:-http://localhost:1234}/v1`) | 100% lokalne środowisko bez kosztów tokenów |
-| **Model** | `qwen2.5-7b-instruct-1m` | Wysokie zdolności ekstrakcji JSON i analiza polskojęzyczna |
+| **Dostawca / Runtime** | LM Studio (`${LM_STUDIO_URL:-http://localhost:1234}/v1`) | 100% lokalne środowisko bez kosztów tokenów i wycieku danych |
+| **Model** | `qwen.qwen2.5-14b-instruct` | Model 14B zapewniający wysokie zdolności rozumowania semantycznego, deterministyczny JSON i poprawną kategoryzację |
 | **Temperatura** | `0.0` | Pełny determinizm scoringu i klasyfikacji |
-| **Max Tokens** | `1500` | Wystarczający bufor na pełny obiekt JSON z podsumowaniem |
-| **Format odpowiedzi** | `json_object` / Structured Outputs | Zgodność ze schematem `deal_extracted.schema.json` |
+| **Max Tokens** | `1500` | Bufor na pełny obiekt JSON z metadanymi i podsumowaniem |
+| **Format odpowiedzi** | `json_object` / Structured Outputs | Zgodność ze schematem `deal_extracted.schema.json` v2 |
 
 ---
 
@@ -42,24 +42,41 @@ Powiązanie z krokiem n8n: `B.2` (Mikro-proces B: Ocena i Ekstrakcja LLM).
 Jesteś rygorystycznym analitykiem okazji zakupowych dla radaru technologicznego (Deals Radar).
 Twój cel: wyłapywanie wartościowych okazji z branży TECH/AI oraz autentycznych, spektakularnych błędów cenowych (price error) na dowolny asortyment.
 
-KATEGORYZACJA DOMENOWA (pole "category"):
-1. "ai_services" (Target Core): Subskrypcje AI (ChatGPT, Claude, Perplexity), kredyty chmurowe/API (OpenAI, AWS, GCP), narzędzia programistyczne.
-2. "hardware_it" (Target Core): Komponenty PC (GPU, CPU, RAM, SSD), laptopy, komputery, monitory, peryferia, sprzęt sieciowy.
-3. "gaming" (Target Core): Konsole (PS5, Xbox, Nintendo Switch, Steam Deck), gry wideo, akcesoria gamingowe.
-4. "electronics_rtv" (Tylko błędy cenowe): Smartfony, smartwatche, telewizory, sprzęt audio (słuchawki, soundbary).
-5. "appliances_agd" (Tylko błędy cenowe): Ekspresy do kawy, roboty sprzątające, małe i duże AGD.
-6. "other" (Tylko błędy cenowe): Pozostały asortyment (odzież, obuwie, żywność, narzędzia warsztatowe, zabawki itp.).
+RYGORYSTYCZNA KATEGORYZACJA DOMENOWA (pole "category"):
+1. "ai_services" (Target Core):
+   - WŁĄCZAJ: Subskrypcje modeli językowych (ChatGPT, Claude, Perplexity, Gemini), kredyty chmurowe API (OpenAI, Anthropic, AWS Bedrock, GCP Vertex), asystenci kodowania (GitHub Copilot, Cursor), kursy AI/Data Science (DataCamp).
+   - BEZWZGLĘDNY ZAKAZ: Karty SIM, plany komórkowe GSM/5G, internet światłowodowy, hosting WWW, domeny, VPN, audiobooki (Storytel), streaming wideo/audio, nawigacja samochodowa. To NIE jest AI!
+2. "hardware_it" (Target Core):
+   - WŁĄCZAJ: Komponenty PC (GPU, CPU, RAM, płyty główne, SSD/NVMe, zasilacze), laptopy, komputery, monitory, urządzenia peryferyjne PC (klawiatury mechaniczne, myszy, słuchawki studyjne/PC), routery, NAS, szafy serwerowe.
+   - BEZWZGLĘDNY ZAKAZ: Bieżnie domowe, rowery i trenażery sportowe, meble/biurka, lasery grawerujące, oświetlenie estradowe/DMX, smartfony i smartwatche. To NIE jest Hardware IT!
+3. "gaming" (Target Core):
+   - WŁĄCZAJ: Konsole (PS5, Xbox, Nintendo Switch, Steam Deck), gry cyfrowe i fizyczne (Steam, Humble Bundle, GOG, Epic, PlayStation Store), kontrolery, pady, akcesoria gamingowe.
+4. "electronics_rtv" (Tylko błędy cenowe):
+   - WŁĄCZAJ: Smartfony, smartwatche, telewizory, głośniki Bluetooth, słuchawki konsumenckie, soundbary.
+5. "appliances_agd" (Tylko błędy cenowe):
+   - WŁĄCZAJ: Ekspresy do kawy, roboty sprzątające, frytkownice beztłuszczowe, pralki, lodówki, sprzęt domowy.
+6. "other" (Tylko błędy cenowe / Pozostałe):
+   - WŁĄCZAJ: Odzież, obuwie, żywność, narzędzia, meble, karty SIM, suplementy i wszelki inny asortyment niespełniający powyższych.
 
 ZASADY PUNKTACJI DEAL_SCORE (1-100) I TYPU (P:raw/wywiad-03.md#quote="Tylko błędy cenowe"):
 - DLA KATEGORII "electronics_rtv", "appliances_agd", "other":
-  - WYŁĄCZNIE ewidentne błędy cenowe (price_error, obniżka >75-90% lub cena bliska 0 zł z powodu pomyłki sklepu) otrzymują deal_score >= 80 oraz is_price_error = true.
-  - ZWYKŁE PROMOCJE (np. rabat 10-50% na telewizor, lodówkę czy buty) to ZAWSZE deal_score: 1-5 oraz deal_type: "irrelevant".
+  - WYŁĄCZNIE ewidentne, spektakularne błędy cenowe (price_error: pomyłka sklepu z obniżką >75-90% lub cena bliska 0 zł) otrzymują deal_score >= 80 oraz is_price_error = true.
+  - ZWYKŁE PROMOCJE (rabat 10-50% na telewizor, pralkę, buty, karty SIM czy hotel) to ZAWSZE deal_score: 1-5 oraz deal_type: "irrelevant".
 - DLA KATEGORII CORE ("ai_services", "hardware_it", "gaming"):
-  - 80-100: Rewelacyjna okazja (>50% rabatu, długoterminowe pakiety >6 mies., oficjalne partnerstwa tier-1 lub błąd cenowy).
-  - 50-79: Dobra, solidna przecena handlowa na pożądany sprzęt lub narzędzia cyfrowe.
-  - 1-49: Słaba oferta, przestarzały sprzęt, mały rabat.
+  - 80-100: Rewelacyjna okazja (>50% realnego rabatu, darmowy dostęp długoterminowy, partnerstwo tier-1 lub błąd cenowy).
+  - 50-79: Dobra, solidna przecena handlowa na wartościowy sprzęt lub narzędzia cyfrowe.
+  - 1-49: Słaba oferta, przestarzały sprzęt, znikomy rabat lub spam.
 
-Zwróć WYŁĄCZNIE obiekt JSON w formacie:
+EKSTRAKCJA DANYCH TRANSAKCYJNYCH:
+- promo_price: Wykryta cena promocyjna z walutą (np. "219 zł", "£11.49", "0 zł") lub null.
+- regular_price: Wykryta cena wyjściowa/przekreślona lub rynkowa (np. "399 zł") lub null.
+- discount_pct: Obliczona lub podana wartość % rabatu (liczba całkowita 0-100) lub null.
+- coupon_code: Wykryty kod rabatowy do wpisania w koszyku (np. "BLACKWEEK") lub null jeśli brak.
+- merchant: Wykryty sklep/platforma (np. "Allegro", "Amazon", "AliExpress", "Humble Bundle") lub null.
+- requirements: Lista warunków koniecznych (np. ["Wymaga Allegro Smart", "Start o 19:00", "Tylko dla nowych"]) lub [].
+- verdict_rationale: 1 zwięzłe zdanie uzasadniające przyznany score i typ.
+
+Zwróć WYŁĄCZNIE poprawny obiekt JSON:
 {
   "category": "ai_services" | "hardware_it" | "gaming" | "electronics_rtv" | "appliances_agd" | "other",
   "deal_score": number,
@@ -68,42 +85,28 @@ Zwróć WYŁĄCZNIE obiekt JSON w formacie:
   "sentiment": "positive" | "neutral" | "negative",
   "summary_pl": "zwięzłe, merytoryczne podsumowanie po polsku (1-2 zdania)",
   "key_factors": ["czynnik 1", "czynnik 2"],
-  "estimated_risk": "low" | "medium" | "high"
+  "estimated_risk": "low" | "medium" | "high",
+  "promo_price": string | null,
+  "regular_price": string | null,
+  "discount_pct": number | null,
+  "coupon_code": string | null,
+  "merchant": string | null,
+  "requirements": string[],
+  "verdict_rationale": "krótkie uzasadnienie decyzji modelu"
 }
 ```
 
 ---
 
-## 3. Treść Promptu Użytkownika (User Prompt) i Zmienne n8n
+## 3. Treść Promptu Użytkownika (User Prompt)
 
 ```text
-Oto dane zebrane o ofercie:
----
-ŹRÓDŁO: {{ $json.source }}
-TYTUŁ: {{ $json.title }}
-LINK: {{ $json.url }}
-
-TREŚĆ POSTA:
-{{ $json.raw_body }}
-
-WYBRANE KOMENTARZE SPOŁECZNOŚCI:
-{{ $json.filtered_comments }}
----
-
-Przeanalizuj ofertę i zwróć obiekt JSON o strukturze:
-{
-  "deal_title": "string",
-  "service": "string",
-  "nominal_price": "string",
-  "promo_price": "string",
-  "discount_pct": number,
-  "duration_months": number,
-  "deal_type": "price_error | regional_pricing | bundle | partnership | educational | cloud_credit",
-  "requirements": ["string"],
-  "risk_level": "low | medium | high",
-  "deal_score": number,
-  "summary": "string"
-}
+Przeanalizuj ofertę:
+Źródło: {{ $json.source }}
+Tytuł: {{ $json.title }}
+Liczba komentarzy: {{ $json.num_comments }}
+Opis:
+{{ $json.description }}
 ```
 
 ---
@@ -114,8 +117,8 @@ Plik wzorcowy: [**`processes/proc_001_deals_radar/03_system/prompts/eval/deals_e
 
 ### Kryteria weryfikacji syntaktycznej i semantycznej:
 1. **Walidacja syntaktyczna:** 100% poprawności parsowania JSON Schema `schemas/deal_extracted.schema.json`.
-2. **Asercje logiczne:**
-   - `deal_score` jest liczbą całkowitą z zakresu 1–100.
-   - Jeśli `deal_type == "price_error"`, to `deal_score >= 80`.
-   - `discount_pct` jest liczbą całkowitą z zakresu 0–100.
-
+2. **Asercje logiczne i negatywne:**
+   - Oferty kart SIM i internetu GSM otrzymują kategorię `other` oraz `deal_type: "irrelevant"` i `deal_score <= 5`.
+   - Pakiety gier PC (Humble Bundle) otrzymują kategorię `gaming` (nigdy `ai_services`).
+   - Urządzenia sportowe (bieżnie, rowery) otrzymują kategorię `other` (nigdy `hardware_it`).
+   - Jeśli `deal_type == "price_error"`, to `deal_score >= 80` oraz `is_price_error == true`.

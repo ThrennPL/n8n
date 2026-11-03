@@ -40,8 +40,8 @@
       <button id="btn-drain" onclick="triggerDrainQueue()" class="px-3.5 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-sm font-semibold flex items-center space-x-2 transition shadow shadow-purple-600/30" title="Rozładuj do 100 oczekujących ofert w pętli Workflow D">
         <span>🌊 Rozładuj kolejkę (D)</span>
       </button>
-      <button id="btn-eval-batch" onclick="triggerBatchEval()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-semibold flex items-center space-x-2 transition shadow shadow-blue-600/30">
-        <span>🧠 Oceń partię (LM Studio)</span>
+      <button id="btn-eval-batch" onclick="triggerBatchEval()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-semibold flex items-center space-x-2 transition shadow shadow-blue-600/30" title="Uruchom n8n Workflow B dla oczekujących ofert">
+        <span>🧠 Oceń w n8n (Workflow B)</span>
       </button>
       <button id="btn-router" onclick="triggerRouter()" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-semibold flex items-center space-x-2 transition shadow shadow-indigo-600/30">
         <span>🚀 Uruchom Router</span>
@@ -55,7 +55,7 @@
   <!-- Zawartość główna -->
   <main class="flex-1 p-6 max-w-7xl w-full mx-auto space-y-6">
     <!-- Statystyki / KPI -->
-    <section class="grid grid-cols-2 md:grid-cols-4 gap-4" id="stats-container">
+    <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4" id="stats-container">
       <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between cursor-pointer hover:border-slate-500 transition" onclick="filterByQuickStatus('')">
         <div>
           <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Wszystkie Okazje</p>
@@ -87,6 +87,13 @@
         </div>
         <div class="w-10 h-10 rounded-lg bg-sky-500/10 text-sky-400 flex items-center justify-center text-lg">✈️</div>
       </div>
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between cursor-pointer hover:border-rose-500 transition" onclick="filterByQuickStatus('EVAL_ERROR')" title="Kliknij, aby przefiltrować oferty z błędami analizy AI (Wymagające ponownej oceny)">
+        <div>
+          <p class="text-xs text-rose-400 uppercase tracking-wider font-semibold">Błędy AI (Fallback)</p>
+          <p class="text-2xl font-bold mt-1 text-rose-300" id="stat-eval-errors">-</p>
+        </div>
+        <div class="w-10 h-10 rounded-lg bg-rose-500/10 text-rose-400 flex items-center justify-center text-lg">⚠️</div>
+      </div>
     </section>
 
     <!-- Pasek filtrów, wyszukiwania i akcji masowych -->
@@ -105,6 +112,7 @@
               <option value="">Wszystkie statusy</option>
               <option value="NOTIFIED_TG">✈️ Tylko wysłane na Telegram</option>
               <option value="NOTIFIED_PL">📋 Tylko Planka (Digest / Pozostałe)</option>
+              <option value="EVAL_ERROR">⚠️ Błędy analizy AI (Wymaga powtórzenia)</option>
               <option value="NOTIFIED">Wszystkie w Routerze (NOTIFIED)</option>
               <option value="NEW">NEW (Oczekujące)</option>
               <option value="EVALUATED">EVALUATED (Ocenione)</option>
@@ -227,39 +235,104 @@
   </main>
 
   <!-- Modal Podglądu AI -->
-  <div id="ai-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
-    <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 shadow-2xl relative space-y-4">
-      <button onclick="closeModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl">&times;</button>
-      <div class="flex items-center space-x-3">
+  <div id="ai-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 shadow-2xl relative space-y-4 my-8 max-h-[90vh] flex flex-col">
+      <button onclick="closeModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl z-10">&times;</button>
+      
+      <!-- Nagłówek modala -->
+      <div class="flex items-center space-x-3 shrink-0">
         <span class="text-2xl">🧠</span>
-        <div>
-          <h3 class="text-lg font-bold text-white" id="modal-title">Analiza AI (Qwen 2.5)</h3>
+        <div class="flex-1 min-w-0 pr-6">
+          <h3 class="text-lg font-bold text-white truncate" id="modal-title">Analiza AI (Qwen 2.5 14B)</h3>
           <p class="text-xs text-slate-400" id="modal-deal-info">-</p>
         </div>
       </div>
-      <div class="bg-slate-900 rounded-xl p-4 border border-slate-700/80 space-y-3">
-        <div class="flex items-center justify-between">
-          <span class="text-xs text-slate-400 uppercase">Deal Score:</span>
-          <span id="modal-score" class="font-bold text-base px-2.5 py-0.5 rounded-full">-</span>
-        </div>
-        <div class="flex items-center justify-between">
-          <span class="text-xs text-slate-400 uppercase">Kategoria:</span>
-          <span id="modal-category" class="font-bold text-sm text-indigo-400">-</span>
-        </div>
-        <div class="flex items-center justify-between">
-          <span class="text-xs text-slate-400 uppercase">Typ Okazji:</span>
-          <span id="modal-type" class="font-mono text-sm text-blue-400">-</span>
-        </div>
+
+      <!-- Alert błędu analizy -->
+      <div id="modal-error-banner" class="hidden bg-rose-950/70 border border-rose-600/70 rounded-xl p-3 flex items-start space-x-3 shrink-0">
+        <span class="text-xl">⚠️</span>
         <div>
-          <p class="text-xs text-slate-400 uppercase mb-1">Podsumowanie analityka AI:</p>
-          <p id="modal-summary" class="text-sm text-slate-200 leading-relaxed bg-slate-800/60 p-3 rounded-lg border border-slate-700/40">-</p>
-        </div>
-        <div>
-          <p class="text-xs text-slate-400 uppercase mb-1">Kluczowe czynniki (Key Factors):</p>
-          <ul id="modal-factors" class="list-disc list-inside text-xs text-slate-300 space-y-1"></ul>
+          <h4 class="text-sm font-bold text-rose-300">Błąd analizy modelu LLM (Fallback)</h4>
+          <p class="text-xs text-rose-200/80 mt-0.5">Model nie zwrócił poprawnego formatu JSON lub przekroczono limit czasu odpowiedzi (120s). Oferta otrzymała score 0 i typ <code class="bg-rose-900/60 px-1 py-0.5 rounded text-white">eval_error</code>, dzięki czemu nie została błędnie przekazana do powiadomień.</p>
         </div>
       </div>
-      <div class="flex justify-end">
+
+      <div class="space-y-3 overflow-y-auto pr-1 flex-1">
+        <!-- Pasek transakcyjny (Ceny, Kupon, Sklep) -->
+        <div id="modal-trans-strip" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-900/90 border border-slate-700/80 p-3 rounded-xl text-xs">
+          <div class="space-y-0.5">
+            <span class="text-slate-400 uppercase font-semibold text-[10px]">Cena Promocyjna:</span>
+            <div id="modal-promo-price" class="text-emerald-400 font-bold text-sm">-</div>
+          </div>
+          <div class="space-y-0.5">
+            <span class="text-slate-400 uppercase font-semibold text-[10px]">Cena Zwykła / Rabat:</span>
+            <div class="flex items-baseline space-x-1.5">
+              <span id="modal-reg-price" class="text-slate-400 line-through text-xs">-</span>
+              <span id="modal-discount-pct" class="font-bold text-xs text-emerald-300 bg-emerald-500/20 px-1.5 py-0.2 rounded"></span>
+            </div>
+          </div>
+          <div class="space-y-0.5">
+            <span class="text-slate-400 uppercase font-semibold text-[10px]">Sklep / Platforma:</span>
+            <div id="modal-merchant" class="text-slate-200 font-medium truncate">-</div>
+          </div>
+          <div class="space-y-0.5">
+            <span class="text-slate-400 uppercase font-semibold text-[10px]">Kod Rabatowy:</span>
+            <div id="modal-coupon-wrapper" class="flex items-center space-x-1">
+              <span id="modal-coupon" class="font-mono font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.5 rounded truncate text-[11px]">-</span>
+              <button id="modal-copy-coupon-btn" onclick="copyModalCoupon()" class="text-[11px] px-1.5 py-0.5 bg-slate-700 hover:bg-slate-600 rounded text-slate-200 transition" title="Kopiuj kod do schowka">📋</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Warunki i wymagania oferty -->
+        <div id="modal-reqs-card" class="hidden bg-slate-900/60 border border-slate-700/60 p-2.5 rounded-xl">
+          <span class="text-[10px] text-amber-400 uppercase font-bold tracking-wider block mb-1.5">⚠️ Warunki i wymagania oferty:</span>
+          <div id="modal-reqs-list" class="flex flex-wrap gap-1.5 text-xs text-slate-200"></div>
+        </div>
+
+        <!-- Główna karta oceny AI -->
+        <div class="bg-slate-900 rounded-xl p-4 border border-slate-700/80 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-slate-400 uppercase">Deal Score:</span>
+            <span id="modal-score" class="font-bold text-base px-2.5 py-0.5 rounded-full">-</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-slate-400 uppercase">Kategoria:</span>
+            <span id="modal-category" class="font-bold text-sm text-indigo-400">-</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-slate-400 uppercase">Typ Okazji:</span>
+            <span id="modal-type" class="font-mono text-sm text-blue-400">-</span>
+          </div>
+
+          <!-- Uzasadnienie werdyktu modelu -->
+          <div id="modal-rationale-wrapper" class="hidden">
+            <p class="text-[10px] text-slate-400 uppercase mb-1 font-semibold">Uzasadnienie werdyktu punktowego:</p>
+            <p id="modal-rationale" class="text-xs text-indigo-300 italic bg-indigo-950/40 p-2.5 rounded-lg border border-indigo-800/40">-</p>
+          </div>
+
+          <div>
+            <p class="text-xs text-slate-400 uppercase mb-1">Podsumowanie analityka AI:</p>
+            <p id="modal-summary" class="text-sm text-slate-200 leading-relaxed bg-slate-800/60 p-3 rounded-lg border border-slate-700/40">-</p>
+          </div>
+          <div class="flex items-start justify-between gap-4">
+            <div class="flex-1">
+              <p class="text-xs text-slate-400 uppercase mb-1">Kluczowe czynniki (Key Factors):</p>
+              <ul id="modal-factors" class="list-disc list-inside text-xs text-slate-300 space-y-1"></ul>
+            </div>
+            <div class="shrink-0 text-right">
+              <p class="text-xs text-slate-400 uppercase mb-1">Ryzyko:</p>
+              <span id="modal-risk" class="text-xs font-semibold px-2 py-0.5 rounded">-</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between pt-2 border-t border-slate-700/60 shrink-0">
+        <button id="modal-retry-btn" onclick="retryCurrentModalDeal()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm text-white font-semibold transition flex items-center space-x-2 shadow shadow-blue-600/30">
+          <span>🧠</span>
+          <span>Ponów analizę w n8n</span>
+        </button>
         <button onclick="closeModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm text-white transition">Zamknij</button>
       </div>
     </div>
@@ -326,6 +399,8 @@
         const plCount = stats.planka_notified || (stats.notified - tgCount) || 0;
         document.getElementById('stat-telegram').innerText = tgCount;
         document.getElementById('stat-planka').innerText = `• ${plCount} Planka`;
+        const evalErrorsEl = document.getElementById('stat-eval-errors');
+        if (evalErrorsEl) evalErrorsEl.innerText = stats.eval_errors || 0;
 
         // Pobranie ofert z paginacją
         const params = new URLSearchParams({
@@ -371,9 +446,10 @@
           const isSelected = selectedIds.has(d.id);
           const sourceBadge = getSourceBadge(d.source);
           const statusBadge = getStatusBadge(d.status, d);
-          const scoreBadge = getScoreBadge(d.deal_score);
-          const ext = typeof d.extracted_data === 'string' ? JSON.parse(d.extracted_data) : (d.extracted_data || {});
+          const scoreBadge = getScoreBadge(d.deal_score, d);
+          const ext = typeof d.extracted_data === 'string' ? (JSON.parse(d.extracted_data) || {}) : (d.extracted_data || {});
           const cat = ext.category || '';
+          const hasError = isDealEvalError(d, ext);
 
           const catBadgeMap = {
             ai_services: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-900/50 text-purple-300 border border-purple-700/50">🤖 AI</span>',
@@ -381,8 +457,13 @@
             gaming: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-pink-900/50 text-pink-300 border border-pink-700/50">🎮 GAME</span>',
             electronics_rtv: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-900/50 text-amber-300 border border-amber-700/50">📺 RTV</span>',
             appliances_agd: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-900/50 text-orange-300 border border-orange-700/50">☕ AGD</span>',
-            other: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/50">📦 INNE</span>'
+            other: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/50">📦 INNE</span>',
+            error: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-900/50 text-rose-300 border border-rose-700/50">⚠️ BŁĄD</span>'
           };
+
+          const catBadge = hasError 
+            ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-900/50 text-rose-300 border border-rose-700/50" title="Błąd analizy LLM">⚠️ BŁĄD</span>'
+            : (catBadgeMap[cat] || '');
 
           return `
             <tr class="hover:bg-slate-700/30 transition ${isSelected ? 'bg-blue-950/20' : ''}">
@@ -394,7 +475,7 @@
               <td class="py-3 px-3 whitespace-nowrap" title="${escapeHtml(d.created_at || '')}">${formatDateTime(d.created_at)}</td>
               <td class="py-3 px-4 font-medium">
                 <div class="flex items-center space-x-2">
-                  ${catBadgeMap[cat] || ''}
+                  ${catBadge}
                   <a href="${d.url}" target="_blank" class="hover:text-blue-400 transition flex items-center space-x-1 group">
                     <span class="line-clamp-1">${escapeHtml(d.title)}</span>
                     <span class="text-xs text-slate-500 group-hover:text-blue-400">↗</span>
@@ -403,10 +484,11 @@
               </td>
               <td class="py-3 px-3 text-center">${scoreBadge}</td>
               <td class="py-3 px-3 text-center">${statusBadge}</td>
-              <td class="py-3 px-4 text-right space-x-1.5">
-                ${d.status === 'NEW' ? `
-                  <button onclick="evaluateDeal(${d.id})" class="px-2.5 py-1 bg-blue-600/80 hover:bg-blue-600 text-white rounded text-xs font-semibold transition">
-                    🧠 Oceń
+              <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                ${(d.status === 'NEW' || hasError) ? `
+                  <button onclick="evaluateDeal(${d.id})" class="px-2.5 py-1 ${hasError ? 'bg-amber-600/80 hover:bg-amber-600' : 'bg-blue-600/80 hover:bg-blue-600'} text-white rounded text-xs font-semibold transition inline-flex items-center space-x-1" title="Zleć wykonanie oceny w n8n (Workflow B)">
+                    <span>🧠</span>
+                    <span>${hasError ? 'Ponów w n8n' : 'Oceń w n8n'}</span>
                   </button>
                 ` : ''}
                 ${d.extracted_data ? `
@@ -511,7 +593,7 @@
     async function bulkEvaluateSelected() {
       if (selectedIds.size === 0) return;
       const ids = Array.from(selectedIds);
-      showToast(`Wysyłanie ${ids.length} ofert do analizy w LM Studio...`, '⏳');
+      showToast(`Zlecanie oceny ${ids.length} ofert w n8n (Workflow B)...`, '⏳');
 
       try {
         const res = await fetch(`${API_BASE}/api/actions/bulk-evaluate`, {
@@ -520,9 +602,10 @@
           body: JSON.stringify({ ids })
         });
         const data = await res.json();
-        showToast(`Zakończono! Oceniono ${data.processed || 0} ofert.`, '🎉');
+        if (!res.ok) throw new Error(data.error || 'Błąd żądania');
+        showToast(`Wyzwolono analizę ${ids.length} ofert w n8n Workflow B!`, '🚀');
         selectedIds.clear();
-        await loadData();
+        setTimeout(loadData, 2000);
       } catch (e) {
         showToast('Błąd masowej oceny: ' + e.message, '❌');
       }
@@ -571,7 +654,20 @@
       return map[status] || status;
     }
 
-    function getScoreBadge(score) {
+    function isDealEvalError(d, ext) {
+      if (!d) return false;
+      const data = ext || (typeof d.extracted_data === 'string' ? (JSON.parse(d.extracted_data || '{}') || {}) : (d.extracted_data || {}));
+      return d.deal_type === 'eval_error' ||
+             data.eval_error === true ||
+             data.deal_type === 'eval_error' ||
+             (Array.isArray(data.key_factors) && data.key_factors.some(k => typeof k === 'string' && (k.toLowerCase().includes('fallback') || k.includes('Błąd')))) ||
+             (typeof data.summary_pl === 'string' && data.summary_pl.includes('Błąd automatycznej oceny'));
+    }
+
+    function getScoreBadge(score, deal) {
+      if (deal && isDealEvalError(deal)) {
+        return `<span class="px-2 py-0.5 rounded text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 inline-flex items-center space-x-1" title="Błąd oceny LLM (Wymaga powtórzenia)"><span>⚠️</span><span>BŁĄD AI</span></span>`;
+      }
       if (!score && score !== 0) return '<span class="text-xs text-slate-500">-</span>';
       if (score >= 80) return `<span class="px-2 py-0.5 rounded text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">${score}/100 🔥</span>`;
       if (score >= 50) return `<span class="px-2 py-0.5 rounded text-xs font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/40">${score}/100</span>`;
@@ -622,14 +718,15 @@
     }
 
     async function evaluateDeal(id) {
-      showToast(`Wysyłanie oferty #${id} do analizy w LM Studio...`, '⏳');
+      showToast(`Zlecanie oceny oferty #${id} w n8n (Workflow B)...`, '⏳');
       try {
         const res = await fetch(`${API_BASE}/api/actions/evaluate/${id}`, { method: 'POST' });
         const data = await res.json();
-        showToast(`Ocena gotowa! Score: ${data.deal_score}/100 (${data.deal_type})`, '🧠');
-        await loadData();
+        if (!res.ok) throw new Error(data.error || 'Błąd żądania');
+        showToast(`Uruchomiono n8n Workflow B dla oferty #${id}!`, '🚀');
+        setTimeout(loadData, 2000);
       } catch (err) {
-        showToast('Błąd oceny LLM: ' + err.message, '❌');
+        showToast('Błąd oceny w n8n: ' + err.message, '❌');
       }
     }
 
@@ -637,34 +734,16 @@
       const btn = document.getElementById('btn-eval-batch');
       btn.disabled = true;
       btn.classList.add('opacity-50');
-      showToast('Wysyłanie partii ofert do LM Studio (Qwen 2.5)...', '⏳');
+      showToast('Wyzwalanie oceny partii w n8n (Workflow B)...', '⏳');
 
       try {
         const res = await fetch(`${API_BASE}/api/actions/evaluate-batch`, { method: 'POST' });
         const data = await res.json();
-        showToast(`Oceniono ${data.processed || 0} ofert!`, '🎉');
-        await loadData();
+        if (!res.ok) throw new Error(data.error || 'Błąd żądania');
+        showToast(`Wyzwolono Workflow B w n8n!`, '🚀');
+        setTimeout(loadData, 2500);
       } catch (err) {
         showToast('Błąd batch eval: ' + err.message, '❌');
-      } finally {
-        btn.disabled = false;
-        btn.classList.remove('opacity-50');
-      }
-    }
-
-    async function triggerRouter() {
-      const btn = document.getElementById('btn-router');
-      btn.disabled = true;
-      btn.classList.add('opacity-50');
-      showToast('Wyzwalanie Workflow C (Notification Router)...', '⏳');
-
-      try {
-        const res = await fetch(`${API_BASE}/api/actions/route`, { method: 'POST' });
-        const data = await res.json();
-        showToast('Workflow C uruchomiony pomyślnie!', '🚀');
-        setTimeout(loadData, 2000);
-      } catch (err) {
-        showToast('Błąd uruchamiania routera: ' + err.message, '❌');
       } finally {
         btn.disabled = false;
         btn.classList.remove('opacity-50');
@@ -710,18 +789,93 @@
       return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`;
     }
 
+    let currentModalDealId = null;
+    let currentModalCoupon = null;
+
+    function copyModalCoupon() {
+      if (!currentModalCoupon) return;
+      navigator.clipboard.writeText(currentModalCoupon).then(() => {
+        showToast(`Skopiowano kod do schowka: ${currentModalCoupon}`, '📋');
+      }).catch(() => {
+        showToast(`Kod: ${currentModalCoupon}`, '📋');
+      });
+    }
+
     function openModalById(id) {
       const deal = currentDealsList.find(x => x.id === id);
       if (!deal) return;
-      const ext = typeof deal.extracted_data === 'string' ? JSON.parse(deal.extracted_data) : (deal.extracted_data || {});
+      currentModalDealId = deal.id;
+      const ext = typeof deal.extracted_data === 'string' ? (JSON.parse(deal.extracted_data) || {}) : (deal.extracted_data || {});
+      const hasError = isDealEvalError(deal, ext);
+
       document.getElementById('modal-title').innerText = deal.title;
       const tgInfo = deal.telegram_sent ? ' • ✈️ Wysłano na Telegram' : (deal.status === 'NOTIFIED' ? ' • 📋 Planka (Digest)' : '');
       document.getElementById('modal-deal-info').innerText = `#${deal.id} • Źródło: ${deal.source} • Status: ${deal.status}${tgInfo} • Zarejestrowano: ${formatFullDateTime(deal.created_at)}`;
       
+      const errorBanner = document.getElementById('modal-error-banner');
+      if (hasError) {
+        errorBanner.classList.remove('hidden');
+      } else {
+        errorBanner.classList.add('hidden');
+      }
+
+      // Pasek transakcyjny (Ceny, Kupon, Merchant)
+      const transStrip = document.getElementById('modal-trans-strip');
+      const hasTransData = ext.promo_price || ext.regular_price || ext.coupon_code || ext.merchant;
+      if (hasTransData) {
+        transStrip.classList.remove('hidden');
+        document.getElementById('modal-promo-price').innerText = ext.promo_price || '-';
+        
+        const regEl = document.getElementById('modal-reg-price');
+        regEl.innerText = ext.regular_price || '';
+        
+        const discEl = document.getElementById('modal-discount-pct');
+        if (ext.discount_pct !== null && ext.discount_pct !== undefined) {
+          discEl.innerText = `-${ext.discount_pct}%`;
+          discEl.classList.remove('hidden');
+        } else {
+          discEl.classList.add('hidden');
+        }
+
+        document.getElementById('modal-merchant').innerText = ext.merchant ? `🛒 ${ext.merchant}` : 'Nieznany';
+        
+        const couponEl = document.getElementById('modal-coupon');
+        const copyBtn = document.getElementById('modal-copy-coupon-btn');
+        if (ext.coupon_code) {
+          currentModalCoupon = ext.coupon_code;
+          couponEl.innerText = ext.coupon_code;
+          couponEl.className = 'font-mono font-bold text-amber-300 bg-amber-500/20 border border-amber-500/40 px-2 py-0.5 rounded text-xs';
+          copyBtn.classList.remove('hidden');
+        } else {
+          currentModalCoupon = null;
+          couponEl.innerText = 'Brak kuponu';
+          couponEl.className = 'text-slate-500 text-xs italic';
+          copyBtn.classList.add('hidden');
+        }
+      } else {
+        transStrip.classList.add('hidden');
+      }
+
+      // Warunki i wymagania (Requirements)
+      const reqsCard = document.getElementById('modal-reqs-card');
+      const reqsList = document.getElementById('modal-reqs-list');
+      if (Array.isArray(ext.requirements) && ext.requirements.length > 0) {
+        reqsCard.classList.remove('hidden');
+        reqsList.innerHTML = ext.requirements.map(r => `<span class="px-2 py-0.5 bg-amber-950/40 text-amber-200 border border-amber-800/40 rounded-full text-[11px] inline-flex items-center space-x-1"><span>📌</span><span>${escapeHtml(r)}</span></span>`).join('');
+      } else {
+        reqsCard.classList.add('hidden');
+      }
+
+      // Punktacja (Score)
       const score = deal.deal_score !== null && deal.deal_score !== undefined ? deal.deal_score : (ext.deal_score || 0);
       const scoreEl = document.getElementById('modal-score');
-      scoreEl.innerText = `${score}/100`;
-      scoreEl.className = 'font-bold text-sm px-2.5 py-0.5 rounded-full ' + (score >= 80 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-blue-500/20 text-blue-300');
+      if (hasError) {
+        scoreEl.innerText = `0/100 (⚠️ BŁĄD AI)`;
+        scoreEl.className = 'font-bold text-sm px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40';
+      } else {
+        scoreEl.innerText = `${score}/100`;
+        scoreEl.className = 'font-bold text-sm px-2.5 py-0.5 rounded-full ' + (score >= 80 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-blue-500/20 text-blue-300');
+      }
 
       document.getElementById('modal-type').innerText = deal.deal_type || ext.deal_type || 'other';
       
@@ -731,16 +885,45 @@
         gaming: '🎮 Gaming & Konsole',
         electronics_rtv: '📺 RTV & Elektronika (Tylko błąd cenowy)',
         appliances_agd: '☕ AGD & Dom (Tylko błąd cenowy)',
-        other: '🚨 Inne / Błąd cenowy'
+        other: '🚨 Inne / Błąd cenowy',
+        error: '⚠️ Błąd analizy LLM'
       };
       const cat = ext.category || 'other';
       document.getElementById('modal-category').innerText = categoryLabels[cat] || cat;
       document.getElementById('modal-summary').innerText = ext.summary_pl || 'Brak opisu.';
 
+      // Uzasadnienie werdyktu (verdict_rationale)
+      const rationaleWrapper = document.getElementById('modal-rationale-wrapper');
+      if (ext.verdict_rationale) {
+        rationaleWrapper.classList.remove('hidden');
+        document.getElementById('modal-rationale').innerText = ext.verdict_rationale;
+      } else {
+        rationaleWrapper.classList.add('hidden');
+      }
+
       const factorsList = document.getElementById('modal-factors');
       factorsList.innerHTML = (ext.key_factors || []).map(f => `<li>${escapeHtml(f)}</li>`).join('');
 
+      // Ryzyko (estimated_risk)
+      const riskEl = document.getElementById('modal-risk');
+      const risk = ext.estimated_risk || 'low';
+      const riskMap = {
+        low: { text: '🟢 Niskie', class: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' },
+        medium: { text: '🟡 Średnie', class: 'bg-amber-500/20 text-amber-300 border border-amber-500/30' },
+        high: { text: '🔴 Wysokie', class: 'bg-rose-500/20 text-rose-300 border border-rose-500/30' }
+      };
+      const rInfo = riskMap[risk] || riskMap.low;
+      riskEl.innerText = rInfo.text;
+      riskEl.className = `text-xs font-semibold px-2 py-0.5 rounded ${rInfo.class}`;
+
       document.getElementById('ai-modal').classList.remove('hidden');
+    }
+
+    async function retryCurrentModalDeal() {
+      if (!currentModalDealId) return;
+      const id = currentModalDealId;
+      closeModal();
+      await evaluateDeal(id);
     }
 
     function closeModal() {

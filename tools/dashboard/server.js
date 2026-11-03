@@ -97,24 +97,41 @@ async function evaluateDealWithLLM(deal) {
   const systemPrompt = `Jesteś rygorystycznym analitykiem okazji zakupowych dla radaru technologicznego (Deals Radar).
 Twój cel: wyłapywanie wartościowych okazji z branży TECH/AI oraz autentycznych, spektakularnych błędów cenowych (price error) na dowolny asortyment.
 
-KATEGORYZACJA DOMENOWA (pole "category"):
-1. "ai_services" (Target Core): Subskrypcje AI (ChatGPT, Claude, Perplexity), kredyty chmurowe/API (OpenAI, AWS, GCP), narzędzia programistyczne.
-2. "hardware_it" (Target Core): Komponenty PC (GPU, CPU, RAM, SSD), laptopy, komputery, monitory, peryferia, sprzęt sieciowy.
-3. "gaming" (Target Core): Konsole (PS5, Xbox, Nintendo Switch, Steam Deck), gry wideo, akcesoria gamingowe.
-4. "electronics_rtv" (Tylko błędy cenowe): Smartfony, smartwatche, telewizory, sprzęt audio (słuchawki, soundbary).
-5. "appliances_agd" (Tylko błędy cenowe): Ekspresy do kawy, roboty sprzątające, małe i duże AGD.
-6. "other" (Tylko błędy cenowe): Pozostały asortyment (odzież, obuwie, żywność, narzędzia warsztatowe, zabawki itp.).
+RYGORYSTYCZNA KATEGORYZACJA DOMENOWA (pole "category"):
+1. "ai_services" (Target Core):
+   - WŁĄCZAJ: Subskrypcje modeli językowych (ChatGPT, Claude, Perplexity, Gemini), kredyty chmurowe API (OpenAI, Anthropic, AWS Bedrock, GCP Vertex), asystenci kodowania (GitHub Copilot, Cursor), kursy AI/Data Science (DataCamp).
+   - BEZWZGLĘDNY ZAKAZ: Karty SIM, plany komórkowe GSM/5G, internet światłowodowy, hosting WWW, domeny, VPN, audiobooki (Storytel), streaming wideo/audio, nawigacja samochodowa. To NIE jest AI!
+2. "hardware_it" (Target Core):
+   - WŁĄCZAJ: Komponenty PC (GPU, CPU, RAM, płyty główne, SSD/NVMe, zasilacze), laptopy, komputery, monitory, urządzenia peryferyjne PC (klawiatury mechaniczne, myszy, słuchawki studyjne/PC), routery, NAS, szafy serwerowe.
+   - BEZWZGLĘDNY ZAKAZ: Bieżnie domowe, rowery i trenażery sportowe, meble/biurka, lasery grawerujące, oświetlenie estradowe/DMX, smartfony i smartwatche. To NIE jest Hardware IT!
+3. "gaming" (Target Core):
+   - WŁĄCZAJ: Konsole (PS5, Xbox, Nintendo Switch, Steam Deck), gry cyfrowe i fizyczne (Steam, Humble Bundle, GOG, Epic, PlayStation Store), kontrolery, pady, akcesoria gamingowe.
+4. "electronics_rtv" (Tylko błędy cenowe):
+   - WŁĄCZAJ: Smartfony, smartwatche, telewizory, głośniki Bluetooth, słuchawki konsumenckie, soundbary.
+5. "appliances_agd" (Tylko błędy cenowe):
+   - WŁĄCZAJ: Ekspresy do kawy, roboty sprzątające, frytkownice beztłuszczowe, pralki, lodówki, sprzęt domowy.
+6. "other" (Tylko błędy cenowe / Pozostałe):
+   - WŁĄCZAJ: Odzież, obuwie, żywność, narzędzia, meble, karty SIM, suplementy i wszelki inny asortyment niespełniający powyższych.
 
 ZASADY PUNKTACJI DEAL_SCORE (1-100) I TYPU:
 - DLA KATEGORII "electronics_rtv", "appliances_agd", "other":
-  - WYŁĄCZNIE ewidentne błędy cenowe (price_error, obniżka >75-90% lub cena bliska 0 zł z powodu pomyłki sklepu) otrzymują deal_score >= 80 oraz is_price_error = true.
-  - ZWYKŁE PROMOCJE (np. rabat 10-50% na telewizor, lodówkę czy buty) to ZAWSZE deal_score: 1-5 oraz deal_type: "irrelevant".
+  - WYŁĄCZNIE ewidentne, spektakularne błędy cenowe (price_error: pomyłka sklepu z obniżką >75-90% lub cena bliska 0 zł) otrzymują deal_score >= 80 oraz is_price_error = true.
+  - ZWYKŁE PROMOCJE (rabat 10-50% na telewizor, pralkę, buty, karty SIM czy hotel) to ZAWSZE deal_score: 1-5 oraz deal_type: "irrelevant".
 - DLA KATEGORII CORE ("ai_services", "hardware_it", "gaming"):
-  - 80-100: Rewelacyjna okazja (>50% rabatu, długoterminowe pakiety >6 mies., oficjalne partnerstwa tier-1 lub błąd cenowy).
-  - 50-79: Dobra, solidna przecena handlowa na pożądany sprzęt lub narzędzia cyfrowe.
-  - 1-49: Słaba oferta, przestarzały sprzęt, mały rabat.
+  - 80-100: Rewelacyjna okazja (>50% realnego rabatu, darmowy dostęp długoterminowy, partnerstwo tier-1 lub błąd cenowy).
+  - 50-79: Dobra, solidna przecena handlowa na wartościowy sprzęt lub narzędzia cyfrowe.
+  - 1-49: Słaba oferta, przestarzały sprzęt, znikomy rabat lub spam.
 
-Zwróć WYŁĄCZNIE obiekt JSON w formacie:
+EKSTRAKCJA DANYCH TRANSAKCYJNYCH:
+- promo_price: Wykryta cena promocyjna z walutą (np. "219 zł", "£11.49", "0 zł") lub null.
+- regular_price: Wykryta cena wyjściowa/przekreślona lub rynkowa (np. "399 zł") lub null.
+- discount_pct: Obliczona lub podana wartość % rabatu (liczba całkowita 0-100) lub null.
+- coupon_code: Wykryty kod rabatowy do wpisania w koszyku (np. "BLACKWEEK") lub null jeśli brak.
+- merchant: Wykryty sklep/platforma (np. "Allegro", "Amazon", "AliExpress", "Humble Bundle") lub null.
+- requirements: Lista warunków koniecznych (np. ["Wymaga Allegro Smart", "Start o 19:00", "Tylko dla nowych"]) lub [].
+- verdict_rationale: 1 zwięzłe zdanie uzasadniające przyznany score i typ.
+
+Zwróć WYŁĄCZNIE poprawny obiekt JSON:
 {
   "category": "ai_services" | "hardware_it" | "gaming" | "electronics_rtv" | "appliances_agd" | "other",
   "deal_score": number,
@@ -123,7 +140,14 @@ Zwróć WYŁĄCZNIE obiekt JSON w formacie:
   "sentiment": "positive" | "neutral" | "negative",
   "summary_pl": "zwięzłe, merytoryczne podsumowanie po polsku (1-2 zdania)",
   "key_factors": ["czynnik 1", "czynnik 2"],
-  "estimated_risk": "low" | "medium" | "high"
+  "estimated_risk": "low" | "medium" | "high",
+  "promo_price": string | null,
+  "regular_price": string | null,
+  "discount_pct": number | null,
+  "coupon_code": string | null,
+  "merchant": string | null,
+  "requirements": string[],
+  "verdict_rationale": "krótkie uzasadnienie decyzji modelu"
 }`;
 
   const userPrompt = `Przeanalizuj ofertę:\nŹródło: ${deal.source}\nTytuł: ${deal.title}\nOpis:\n${description}`;
@@ -132,14 +156,14 @@ Zwróć WYŁĄCZNIE obiekt JSON w formacie:
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'qwen2.5-7b-instruct-1m',
+      model: 'qwen.qwen2.5-14b-instruct',
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt }
       ],
       temperature: 0.0
     }),
-    signal: AbortSignal.timeout(90000)
+    signal: AbortSignal.timeout(120000)
   });
 
   if (!res.ok) {
@@ -154,21 +178,37 @@ Zwróć WYŁĄCZNIE obiekt JSON w formacie:
     const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
     const cleanJson = jsonMatch ? jsonMatch[0] : rawContent.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
     extracted = JSON.parse(cleanJson);
+    extracted.promo_price = extracted.promo_price || null;
+    extracted.regular_price = extracted.regular_price || null;
+    extracted.discount_pct = (typeof extracted.discount_pct === 'number' && !isNaN(extracted.discount_pct)) ? Math.round(extracted.discount_pct) : null;
+    extracted.coupon_code = extracted.coupon_code || null;
+    extracted.merchant = extracted.merchant || null;
+    extracted.requirements = Array.isArray(extracted.requirements) ? extracted.requirements : [];
+    extracted.verdict_rationale = extracted.verdict_rationale || '';
   } catch (err) {
     extracted = {
-      category: 'other',
-      deal_score: 50,
-      deal_type: 'other',
+      category: 'error',
+      deal_score: 0,
+      deal_type: 'eval_error',
       sentiment: 'neutral',
-      summary_pl: 'Błąd automatycznego parsowania odpowiedzi AI.',
-      key_factors: ['Wymagana ręczna weryfikacja'],
+      summary_pl: 'Błąd automatycznej oceny LLM - wymagana ponowna analiza.',
+      key_factors: ['Wymagana ponowna ocena / Błąd modelu: ' + (err.message || 'Parser error')],
       is_price_error: false,
-      estimated_risk: 'medium'
+      estimated_risk: 'high',
+      eval_error: true,
+      promo_price: null,
+      regular_price: null,
+      discount_pct: null,
+      coupon_code: null,
+      merchant: null,
+      requirements: [],
+      verdict_rationale: 'Błąd parsowania lub timeout modelu LLM'
     };
   }
 
-  let score = Math.max(1, Math.min(100, parseInt(extracted.deal_score) || 50));
-  let dealType = extracted.deal_type || 'other';
+  const isEvalError = extracted.eval_error || extracted.deal_type === 'eval_error';
+  let score = isEvalError ? 0 : Math.max(1, Math.min(100, parseInt(extracted.deal_score) || 50));
+  let dealType = isEvalError ? 'eval_error' : (extracted.deal_type || 'other');
 
   // Guardrail programistyczny: dla kategorii RTV, AGD i other wymagany jest is_price_error
   const offTopicCategories = ['electronics_rtv', 'appliances_agd', 'other', 'off_topic'];
@@ -234,7 +274,8 @@ const server = http.createServer(async (req, res) => {
           count(*) FILTER (WHERE status = 'NOTIFIED') as notified,
           count(*) FILTER (WHERE status = 'NOTIFIED' AND telegram_sent = true) as telegram_notified,
           count(*) FILTER (WHERE status = 'NOTIFIED' AND (telegram_sent = false OR telegram_sent IS NULL)) as planka_notified,
-          count(*) FILTER (WHERE status = 'IGNORED') as ignored
+          count(*) FILTER (WHERE status = 'IGNORED') as ignored,
+          count(*) FILTER (WHERE deal_type = 'eval_error' OR extracted_data->>'eval_error' = 'true' OR extracted_data->'key_factors' ? 'Parser fallback triggered' OR extracted_data->>'summary_pl' LIKE '%Błąd automatycznej oceny%') as eval_errors
         FROM deals;
       `;
       const result = await pool.query(q);
@@ -267,7 +308,9 @@ const server = http.createServer(async (req, res) => {
       const values = [];
 
       if (status) {
-        if (status === 'NOTIFIED_TG') {
+        if (status === 'EVAL_ERROR') {
+          conditions.push(`(deal_type = 'eval_error' OR extracted_data->>'eval_error' = 'true' OR extracted_data->'key_factors' ? 'Parser fallback triggered' OR extracted_data->>'summary_pl' LIKE '%Błąd automatycznej oceny%')`);
+        } else if (status === 'NOTIFIED_TG') {
           conditions.push(`status = 'NOTIFIED' AND telegram_sent = true`);
         } else if (status === 'NOTIFIED_PL') {
           conditions.push(`status = 'NOTIFIED' AND (telegram_sent = false OR telegram_sent IS NULL)`);
@@ -380,7 +423,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 4. OCENA JEDNEJ OFERTY PRZEZ LM STUDIO
+    // 4. ZLECENIE OCENY JEDNEJ OFERTY W N8N (WORKFLOW B)
     if (method === 'POST' && pathname.startsWith('/api/actions/evaluate/')) {
       const id = parseInt(pathname.split('/').pop());
       const dealRes = await pool.query('SELECT * FROM deals WHERE id = $1', [id]);
@@ -390,32 +433,51 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const evalResult = await evaluateDealWithLLM(dealRes.rows[0]);
+      // Reset oferty do stanu NEW
+      await pool.query("UPDATE deals SET status = 'NEW', deal_score = NULL, deal_type = NULL, telegram_sent = FALSE, evaluated_at = NULL WHERE id = $1", [id]);
+      
+      let n8nMsg = 'Workflow B started';
+      try {
+        const n8nRes = await fetch('http://127.0.0.1:5678/webhook/trigger-evaluator', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id })
+        });
+        const n8nData = await n8nRes.json();
+        n8nMsg = n8nData.message || 'Workflow B started';
+      } catch (err) {
+        console.error('Błąd wywołania n8n Workflow B:', err.message);
+      }
+
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify(evalResult));
+      res.end(JSON.stringify({ success: true, message: n8nMsg, deal_id: id }));
       return;
     }
 
-    // 5. MASOWA OCENA WYBRANYCH ID
+    // 5. MASOWE ZLECENIE OCENY WYBRANYCH OFERT W N8N (WORKFLOW B)
     if (method === 'POST' && pathname === '/api/actions/bulk-evaluate') {
       const body = await readJsonBody(req);
       const ids = Array.isArray(body.ids) ? body.ids : [];
       
-      let processed = 0;
-      for (const id of ids) {
-        try {
-          const dealRes = await pool.query('SELECT * FROM deals WHERE id = $1', [id]);
-          if (dealRes.rows.length > 0) {
-            await evaluateDealWithLLM(dealRes.rows[0]);
-            processed++;
-          }
-        } catch (e) {
-          console.error(`Błąd bulk eval dla ID ${id}:`, e.message);
-        }
+      if (ids.length > 0) {
+        await pool.query("UPDATE deals SET status = 'NEW', deal_score = NULL, deal_type = NULL, telegram_sent = FALSE, evaluated_at = NULL WHERE id = ANY($1)", [ids]);
+      }
+
+      let n8nMsg = 'Workflow B started';
+      try {
+        const n8nRes = await fetch('http://127.0.0.1:5678/webhook/trigger-evaluator', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids })
+        });
+        const n8nData = await n8nRes.json();
+        n8nMsg = n8nData.message || 'Workflow B started';
+      } catch (err) {
+        console.error('Błąd wywołania n8n Workflow B:', err.message);
       }
 
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ success: true, processed }));
+      res.end(JSON.stringify({ success: true, count: ids.length, message: n8nMsg }));
       return;
     }
 
@@ -434,21 +496,23 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // 7. OCENA PARTII KOLEJNYCH 10 NOWYCH OFERT (Najnowsze najpierw)
+    // 7. OCENA PARTII KOLEJNYCH 10 NOWYCH OFERT W N8N (WORKFLOW B)
     if (method === 'POST' && pathname === '/api/actions/evaluate-batch') {
-      const dealsRes = await pool.query("SELECT * FROM deals WHERE status = 'NEW' ORDER BY created_at DESC LIMIT 10");
-      let count = 0;
-      for (const d of dealsRes.rows) {
-        try {
-          await evaluateDealWithLLM(d);
-          count++;
-        } catch (e) {
-          console.error(`Błąd oceny oferty #${d.id}:`, e.message);
-        }
+      let n8nMsg = 'Workflow B started';
+      try {
+        const n8nRes = await fetch('http://127.0.0.1:5678/webhook/trigger-evaluator', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        const n8nData = await n8nRes.json();
+        n8nMsg = n8nData.message || 'Workflow B started';
+      } catch (err) {
+        console.error('Błąd wywołania n8n Workflow B:', err.message);
       }
 
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ success: true, processed: count }));
+      res.end(JSON.stringify({ success: true, message: n8nMsg }));
       return;
     }
 
