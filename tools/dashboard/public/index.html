@@ -104,6 +104,25 @@
             </select>
           </div>
           <div>
+            <select id="filter-category" onchange="currentPage = 1; loadData()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-blue-500">
+              <option value="">Wszystkie kategorie</option>
+              <option value="ai_services">🤖 AI / Usługi</option>
+              <option value="hardware_it">💻 Sprzęt IT</option>
+              <option value="gaming">🎮 Gaming</option>
+              <option value="electronics_rtv">📺 RTV</option>
+              <option value="appliances_agd">☕ AGD</option>
+              <option value="other">📦 Inne</option>
+            </select>
+          </div>
+          <div>
+            <select id="filter-time" onchange="currentPage = 1; loadData()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-blue-500">
+              <option value="">Cały okres</option>
+              <option value="24h">Ostatnie 24h</option>
+              <option value="3d">Ostatnie 3 dni</option>
+              <option value="7d">Ostatnie 7 dni</option>
+            </select>
+          </div>
+          <div>
             <select id="filter-source" onchange="currentPage = 1; loadData()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-blue-500">
               <option value="">Wszystkie źródła</option>
               <option value="pepper">🇵🇱 Pepper.pl</option>
@@ -122,8 +141,9 @@
           <div>
             <select id="sort-select" onchange="currentPage = 1; loadData()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-200 focus:outline-none focus:border-blue-500">
               <option value="id-desc">Najnowsze (ID malejąco)</option>
+              <option value="date-desc">Najnowsza data rejestracji</option>
+              <option value="date-asc">Najstarsza data rejestracji</option>
               <option value="score-desc">Najwyższy Deal Score</option>
-              <option value="id-asc">Najstarsze (ID rosnąco)</option>
             </select>
           </div>
         </div>
@@ -171,6 +191,7 @@
               </th>
               <th class="py-3 px-3 w-14">ID</th>
               <th class="py-3 px-3 w-28">Źródło</th>
+              <th class="py-3 px-3 w-32">Zarejestrowano</th>
               <th class="py-3 px-4">Tytuł oferty</th>
               <th class="py-3 px-3 w-28 text-center">Deal Score</th>
               <th class="py-3 px-3 w-32 text-center">Status</th>
@@ -179,7 +200,7 @@
           </thead>
           <tbody id="deals-table-body" class="divide-y divide-slate-700/60">
             <tr>
-              <td colspan="7" class="py-8 text-center text-slate-500">Ładowanie danych z bazy...</td>
+              <td colspan="8" class="py-8 text-center text-slate-500">Ładowanie danych z bazy...</td>
             </tr>
           </tbody>
         </table>
@@ -276,6 +297,8 @@
 
     async function loadData() {
       const status = document.getElementById('filter-status').value;
+      const category = document.getElementById('filter-category').value;
+      const timeRange = document.getElementById('filter-time').value;
       const source = document.getElementById('filter-source').value;
       const score = document.getElementById('filter-score').value;
       const search = document.getElementById('search-input').value;
@@ -296,6 +319,8 @@
         // Pobranie ofert z paginacją
         const params = new URLSearchParams({
           status,
+          category,
+          time_range: timeRange,
           source,
           min_score: score,
           search,
@@ -326,7 +351,7 @@
         // Render tabeli
         const tbody = document.getElementById('deals-table-body');
         if (currentDealsList.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-slate-500">Brak ofert spełniających wybrane kryteria filtrów.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-500">Brak ofert spełniających wybrane kryteria filtrów.</td></tr>';
           updateBulkBar();
           return;
         }
@@ -355,6 +380,7 @@
               </td>
               <td class="py-3 px-3 font-mono text-xs text-slate-400">#${d.id}</td>
               <td class="py-3 px-3">${sourceBadge}</td>
+              <td class="py-3 px-3 whitespace-nowrap" title="${escapeHtml(d.created_at || '')}">${formatDateTime(d.created_at)}</td>
               <td class="py-3 px-4 font-medium">
                 <div class="flex items-center space-x-2">
                   ${catBadgeMap[cat] || ''}
@@ -629,12 +655,32 @@
       }
     }
 
+    function formatDateTime(isoStr) {
+      if (!isoStr) return '<span class="text-slate-600">-</span>';
+      const dt = new Date(isoStr);
+      if (isNaN(dt.getTime())) return '<span class="text-slate-600">-</span>';
+      const pad = n => String(n).padStart(2, '0');
+      const d = pad(dt.getDate());
+      const m = pad(dt.getMonth() + 1);
+      const h = pad(dt.getHours());
+      const min = pad(dt.getMinutes());
+      return `<span class="text-slate-300 font-mono">${d}.${m}</span> <span class="text-slate-500 font-mono text-[11px]">${h}:${min}</span>`;
+    }
+
+    function formatFullDateTime(isoStr) {
+      if (!isoStr) return 'Brak';
+      const dt = new Date(isoStr);
+      if (isNaN(dt.getTime())) return 'Brak';
+      const pad = n => String(n).padStart(2, '0');
+      return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`;
+    }
+
     function openModalById(id) {
       const deal = currentDealsList.find(x => x.id === id);
       if (!deal) return;
       const ext = typeof deal.extracted_data === 'string' ? JSON.parse(deal.extracted_data) : (deal.extracted_data || {});
       document.getElementById('modal-title').innerText = deal.title;
-      document.getElementById('modal-deal-info').innerText = `#${deal.id} • Źródło: ${deal.source} • Status: ${deal.status}`;
+      document.getElementById('modal-deal-info').innerText = `#${deal.id} • Źródło: ${deal.source} • Status: ${deal.status} • Zarejestrowano: ${formatFullDateTime(deal.created_at)}`;
       
       const score = deal.deal_score !== null && deal.deal_score !== undefined ? deal.deal_score : (ext.deal_score || 0);
       const scoreEl = document.getElementById('modal-score');

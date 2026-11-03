@@ -247,12 +247,18 @@ const server = http.createServer(async (req, res) => {
       const source = parsedUrl.searchParams.get('source');
       const minScore = parsedUrl.searchParams.get('min_score');
       const search = parsedUrl.searchParams.get('search');
+      const timeRange = parsedUrl.searchParams.get('time_range');
+      const category = parsedUrl.searchParams.get('category');
       
       const page = Math.max(1, parseInt(parsedUrl.searchParams.get('page') || '1'));
       const limit = Math.max(1, Math.min(100, parseInt(parsedUrl.searchParams.get('limit') || '25')));
       const offset = (page - 1) * limit;
 
-      const sortBy = parsedUrl.searchParams.get('sort_by') === 'score' ? 'deal_score' : 'id';
+      let sortBy = 'id';
+      const sortParam = parsedUrl.searchParams.get('sort_by');
+      if (sortParam === 'score') sortBy = 'deal_score';
+      if (sortParam === 'date' || sortParam === 'created_at') sortBy = 'created_at';
+      
       const sortOrder = parsedUrl.searchParams.get('sort_order') === 'asc' ? 'ASC' : 'DESC';
 
       const conditions = [];
@@ -265,6 +271,17 @@ const server = http.createServer(async (req, res) => {
       if (source) {
         values.push(source);
         conditions.push(`source = $${values.length}`);
+      }
+      if (category) {
+        values.push(category);
+        conditions.push(`extracted_data->>'category' = $${values.length}`);
+      }
+      if (timeRange === '24h') {
+        conditions.push(`created_at >= NOW() - INTERVAL '24 hours'`);
+      } else if (timeRange === '3d') {
+        conditions.push(`created_at >= NOW() - INTERVAL '3 days'`);
+      } else if (timeRange === '7d') {
+        conditions.push(`created_at >= NOW() - INTERVAL '7 days'`);
       }
       if (minScore) {
         values.push(parseInt(minScore));

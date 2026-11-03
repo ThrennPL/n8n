@@ -21,3 +21,4 @@ Odpowiedzi:
 2: Tylko błędy cenowe
 3. Tak
 ```
+
