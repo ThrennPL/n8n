@@ -54,19 +54,19 @@ flowchart TD
 ## 📦 Składowe Procesu (Mikro-procesy n8n)
 
 ### 1. Workflow A: Ingestion & Deduplication (`WhvNrWtzJcUpwy5C`)
-* **Plik:** [`04_development/workflow_a_ingestion.json`](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/04_development/workflow_a_ingestion.json)
+* **Plik:** [`04_development/workflow_a_ingestion.json`](/processes/proc_001_deals_radar/04_development/workflow_a_ingestion.json)
 * **Źródła:** Pepper.pl RSS, MyDealz.de RSS, HotUKDeals RSS, Reddit (`r/buildapcsales`).
 * **Deduplikacja:** Usuwanie parametrów śledzących (`utm_*`, `ref`, `aff_id`), obliczanie `encode(sha256(url::bytea), 'hex')` bezpośrednio w silniku PostgreSQL.
 * **Idempotentność:** `INSERT ... ON CONFLICT (canonical_url_hash) DO NOTHING`. Zero użycia LLM na tym etapie.
 
 ### 2. Workflow B: LLM Evaluation (`dDaVnzP0St5rNcjU`)
-* **Plik:** [`04_development/workflow_b_evaluator.json`](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/04_development/workflow_b_evaluator.json)
+* **Plik:** [`04_development/workflow_b_evaluator.json`](/processes/proc_001_deals_radar/04_development/workflow_b_evaluator.json)
 * **Wzorzec:** Pętla opróżniająca kolejkę (*Queue Drain Loop*) przetwarzająca pakiety po 5 ofert do wyczerpania puli `NEW`.
 * **Runtime AI:** LM Studio (`qwen2.5-7b-instruct-1m`) via OpenAI-compatible API (`${LM_STUDIO_URL}/v1/chat/completions`).
 * **Domenowe Guardrails:** Ścisła definicja kategorii (`ai_software`, `hardware_it`, `off_topic`). Oferty spoza profilu radaru (odzież, zabawki, chemia) bezwzględnie otrzymują `deal_score = 1` i typ `irrelevant`.
 
 ### 3. Workflow C: Notification Router (`zHiE7hzmABnTIh6F`)
-* **Plik:** [`04_development/workflow_c_router.json`](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/04_development/workflow_c_router.json)
+* **Plik:** [`04_development/workflow_c_router.json`](/processes/proc_001_deals_radar/04_development/workflow_c_router.json)
 * **Węzeł Switch v3:** Rozdziela oferty wg reguł:
   * **Wyjście 0 (Pilne / Błędy cenowe):** Score $\ge$ 80 lub `price_error` -> natychmiastowy alert Push przez węzeł Telegram (`n8n-nodes-base.telegram`) oraz karta w Plance.
   * **Wyjście 1 (Umiarkowane okazje):** Score 50–79 -> karta w Plance w kolumnie dziennego digestu.
@@ -178,8 +178,8 @@ npx pm2 start tools/dashboard/server.js --name "deals-dashboard"
 ## 📚 Dokumentacja Fazy SDLC Procesu
 
 Wszystkie etapy wytwórcze procesu posiadają kompletną dokumentację:
-* **Biznes:** [`01_business/hld.md`](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/01_business/hld.md) | [Raport z Review](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/01_business/review.md)
-* **Architektura:** Decyzje [ADR-01 do ADR-05](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/02_architecture/) | [Raport z Review](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/02_architecture/review.md)
-* **System:** [Specyfikacja kroków](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/03_system/steps/deals_radar_steps.md) | [Kontrakty JSON Schema](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/03_system/schemas/) | [Prompty AI](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/03_system/prompts/)
-* **Development:** [Inicjalizacja SQL](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/04_development/init_db.sql) | [Testy integracyjne](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/04_development/test_pipeline.ps1) | [Pliki workflow JSON](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/04_development/)
+* **Biznes:** [`01_business/hld.md`](/processes/proc_001_deals_radar/01_business/hld.md) | [Raport z Review](/processes/proc_001_deals_radar/01_business/review.md)
+* **Architektura:** Decyzje [ADR-01 do ADR-05](/processes/proc_001_deals_radar/02_architecture/) | [Raport z Review](/processes/proc_001_deals_radar/02_architecture/review.md)
+* **System:** [Specyfikacja kroków](/n8n/processes/proc_001_deals_radar/03_system/steps/deals_radar_steps.md) | [Kontrakty JSON Schema](/processes/proc_001_deals_radar/03_system/schemas/) | [Prompty AI](/processes/proc_001_deals_radar/03_system/prompts/)
+* **Development:** [Inicjalizacja SQL](/processes/proc_001_deals_radar/04_development/init_db.sql) | [Testy integracyjne](/processes/proc_001_deals_radar/04_development/test_pipeline.ps1) | [Pliki workflow JSON](/programowanie/n8n/processes/proc_001_deals_radar/04_development/)
 
