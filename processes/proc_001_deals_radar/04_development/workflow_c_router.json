@@ -220,14 +220,34 @@
         "operation": "executeQuery",
         "query": "UPDATE deals SET status = 'NOTIFIED', telegram_sent = $2, notified_at = NOW() WHERE id = $1 RETURNING id, status, telegram_sent, notified_at;",
         "options": {
-          "queryReplacement": "={{ [ $('Score Router Switch').item.json.id, $('Format Urgent Payload').item?.json?.send_telegram || false ] }}"
+          "queryReplacement": "={{ [ $('Format Urgent Payload').item.json.id, $('Format Urgent Payload').item.json.send_telegram ] }}"
         }
       },
       "id": "c-postgres-mark-notified",
-      "name": "Postgres Mark NOTIFIED",
+      "name": "Postgres Mark NOTIFIED (Urgent)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [1500, 240],
+      "position": [1700, 160],
+      "credentials": {
+        "postgres": {
+          "id": "ixK5tYWyxjm8Bp0C",
+          "name": "Deals PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE deals SET status = 'NOTIFIED', telegram_sent = false, notified_at = NOW() WHERE id = $1 RETURNING id, status, telegram_sent, notified_at;",
+        "options": {
+          "queryReplacement": "={{ [ $('Score Router Switch').item.json.id ] }}"
+        }
+      },
+      "id": "c-postgres-mark-notified-digest",
+      "name": "Postgres Mark NOTIFIED (Digest)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1040, 320],
       "credentials": {
         "postgres": {
           "id": "ixK5tYWyxjm8Bp0C",
@@ -370,7 +390,7 @@
       "main": [
         [
           {
-            "node": "Postgres Mark NOTIFIED",
+            "node": "Postgres Mark NOTIFIED (Urgent)",
             "type": "main",
             "index": 0
           }
@@ -381,7 +401,7 @@
       "main": [
         [
           {
-            "node": "Postgres Mark NOTIFIED",
+            "node": "Postgres Mark NOTIFIED (Digest)",
             "type": "main",
             "index": 0
           }
