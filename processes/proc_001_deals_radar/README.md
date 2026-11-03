@@ -100,13 +100,78 @@ CREATE TABLE IF NOT EXISTS deals (
 
 ## 🖥️ Panel Operatorski (Dashboard)
 
-Do monitorowania i obsługi procesu przygotowano lokalny panel operatorski:
-* **Ścieżka:** [`tools/dashboard/`](file:///d:/grzegorz/programowanie/n8n/tools/dashboard)
-* **Funkcje:**
-  * Paginacja bazy PostgreSQL (25 / 50 / 100 na stronę).
-  * Wyszukiwarka ofert na żywo i filtry statusów (`NEW`, `EVALUATED`, `NOTIFIED`, `IGNORED`).
-  * Masowe operacje (ocena AI, resetowanie statusu, ignorowanie).
-  * Bezpośrednie wyzwalanie etapów pipeline'u przyciskami w nagłówku.
+Do monitorowania stanu bazy danych, inspekcji przetworzonych ofert oraz ręcznego wyzwalania etapów potoku przygotowano dedykowany panel operatorski:
+* **Lokalizacja w repozytorium:** [`tools/dashboard/`](file:///d:/grzegorz/programowanie/n8n/tools/dashboard)
+* **Adres GUI:** [http://localhost:8080](http://localhost:8080)
+
+### 1. Wymagania Wstępne (Przed Uruchomieniem)
+
+Aby panel mógł poprawnie nawiązać połączenie z bazą PostgreSQL i serwerem LLM:
+1. **Uruchomiony kontener PostgreSQL:**
+   ```powershell
+   docker start deals-postgres
+   ```
+2. **Skonfigurowany plik `.env`:**
+   Upewnij się, że w głównym katalogu repozytorium istnieje plik `.env` (utworzony na bazie `.env.example`) zawierający hasło bazy:
+   ```env
+   PG_HOST=localhost
+   PG_PORT=5432
+   PG_DATABASE=deals_radar
+   PG_USER=n8n_deals
+   PG_PASSWORD=twoje_haslo_do_bazy
+   LM_STUDIO_URL=http://localhost:1234
+   PORT=8080
+   ```
+   > [!IMPORTANT]
+   > Serwer `server.js` oraz skrypt `start-dashboard.ps1` automatycznie wczytują zmienne z pliku `.env`. Jeśli zmienna `PG_PASSWORD` nie zostanie ustawiona, zapytania do bazy danych zakończą się błędem `HTTP 500 (Internal Server Error)`.
+
+---
+
+### 2. Sposoby Uruchomienia Dashboardu
+
+#### Opcja A: Standardowe uruchomienie w konsoli
+Uruchomienie w aktywnym oknie terminala (wyświetla bieżące logi HTTP i operacji):
+```powershell
+powershell -File tools/dashboard/start-dashboard.ps1
+```
+lub bezpośrednio:
+```powershell
+cd tools/dashboard
+node server.js
+```
+
+#### Opcja B: Uruchomienie w tle (Background / PowerShell)
+Uruchamia serwer w ukrytym procesie Windows – nie blokuje terminala i działa po zamknięciu okna:
+```powershell
+Start-Process node -ArgumentList "server.js" -WorkingDirectory "tools/dashboard" -WindowStyle Hidden
+```
+* **Sprawdzenie czy proces działa na porcie 8080:**
+  ```powershell
+  Get-NetTCPConnection -LocalPort 8080 -State Listen
+  ```
+* **Zatrzymanie procesu działającego w tle:**
+  ```powershell
+  Get-NetTCPConnection -LocalPort 8080 | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+  ```
+
+#### Opcja C: Uruchomienie produkcyjne w tle przez `PM2` (Rekomendowane)
+Zapewnia automatyczny restart w przypadku awarii oraz pełne zarządzanie procesem:
+```powershell
+npx pm2 start tools/dashboard/server.js --name "deals-dashboard"
+```
+* **Podgląd statusu:** `npx pm2 status`
+* **Logi na żywo:** `npx pm2 logs deals-dashboard`
+* **Zatrzymanie:** `npx pm2 stop deals-dashboard`
+
+---
+
+### 3. Główne Funkcje Panelu Operatorskiego
+
+* **Przegląd i Paginacja:** Dostęp do pełnej bazy ofert z wyborem wielkości strony (25 / 50 / 100) oraz sortowaniem po dacie i punktacji `deal_score`.
+* **Filtrowanie i Wyszukiwanie:** Natychmiastowe filtrowanie wg statusu (`NEW`, `EVALUATED`, `NOTIFIED`, `IGNORED`), źródła (`pepper`, `mydealz`, `hotukdeals`, `reddit`) oraz progu punktowego.
+* **Inspekcja Oceny LLM:** Podgląd wyekstrahowanych przez Qwen 2.5 pól JSON (`deal_score`, `category`, `summary_pl`, `key_factors`, `estimated_risk`).
+* **Wyzwalacze Pipeline'u:** Przyciski w nagłówku umożliwiające natychmiastowe wymuszenie ingestii RSS, uruchomienie ewaluacji partii ofert lub skierowanie ocenionych rekordów do routera powiadomień.
+* **Operacje Masowe:** Hurtowa ocena AI, zmiana statusów lub czyszczenie ofert nieistotnych.
 
 ---
 
