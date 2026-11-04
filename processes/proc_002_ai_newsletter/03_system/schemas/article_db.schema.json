@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ArticleRecord",
+  "description": "Rekord artykułu przechowywany w tabeli PostgreSQL newsletter_articles",
+  "type": "object",
+  "properties": {
+    "id": { "type": "integer" },
+    "link": { "type": "string", "format": "uri" },
+    "title": { "type": "string" },
+    "content": { "type": ["string", "null"] },
+    "feed_name": { "type": "string" },
+    "category": { "type": "string" },
+    "relevance_score": { "type": ["integer", "null"], "minimum": 1, "maximum": 10 },
+    "ai_reasoning": { "type": ["string", "null"] },
+    "status": {
+      "type": "string",
+      "enum": ["COLLECTED", "APPROVED", "REJECTED", "SENT"]
+    },
+    "published_at": { "type": ["string", "null"], "format": "date-time" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "sent_at": { "type": ["string", "null"], "format": "date-time" }
+  },
+  "required": ["link", "title", "status"],
+  "additionalProperties": false
+}
+

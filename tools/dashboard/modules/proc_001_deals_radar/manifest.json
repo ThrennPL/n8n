@@ -1,0 +1,12 @@
+{
+  "id": "proc_001_deals_radar",
+  "name": "Deals Radar",
+  "description": "Autonomiczny radar okazji technologicznych, błędów cenowych i subskrypcji AI",
+  "icon": "🎯",
+  "version": "1.1.0",
+  "route": "/modules/proc_001_deals_radar/",
+  "apiPrefix": "/api/proc_001_deals_radar",
+  "statusEndpoint": "/api/proc_001_deals_radar/queue-stats",
+  "tags": ["PostgreSQL", "LM Studio", "Telegram", "Planka"]
+}
+

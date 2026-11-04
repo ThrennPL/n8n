@@ -1,0 +1,12 @@
+{
+  "id": "proc_002_ai_newsletter",
+  "name": "AI Newsletter Hub",
+  "description": "Centrum kuracji i redakcji cotygodniowego newslettera AI z podglądem na żywo i dystrybucją",
+  "icon": "📰",
+  "version": "1.0.0",
+  "route": "/modules/proc_002_ai_newsletter/",
+  "apiPrefix": "/api/proc_002_ai_newsletter",
+  "statusEndpoint": "/api/proc_002_ai_newsletter/stats",
+  "tags": ["PostgreSQL", "Google Gemini", "LM Studio", "Gmail", "HITL"]
+}
+

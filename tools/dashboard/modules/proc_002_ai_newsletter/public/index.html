@@ -1,0 +1,1621 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Newsletter Hub - Panel Operatorski</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca' }
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="/css/shared-styles.css">
+  <script src="/js/shared-kit.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans selection:bg-indigo-600 selection:text-white" x-data="newsletterApp" x-init="init()">
+
+  <!-- Pasek nawigacyjny -->
+  <header class="bg-slate-800/90 backdrop-blur border-b border-slate-700 sticky top-0 z-20 px-6 py-3.5 flex items-center justify-between">
+    <div class="flex items-center space-x-3">
+      <a href="/" class="px-2.5 py-1.5 bg-slate-900/80 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold flex items-center space-x-1 transition border border-slate-700 mr-1" title="Powrót do Huba">
+        <span>← Hub</span>
+      </a>
+      <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-xl shadow-lg shadow-indigo-500/30">
+        📰
+      </div>
+      <div>
+        <h1 class="text-lg font-bold tracking-tight text-white flex items-center space-x-2">
+          <span>AI Newsletter Hub</span>
+          <span class="text-xs bg-indigo-500/20 text-indigo-300 font-mono font-medium px-2 py-0.5 rounded-full border border-indigo-500/30">v1.10.0 Alpine</span>
+        </h1>
+        <p class="text-xs text-slate-400">Proces <span class="font-mono text-indigo-400">proc_002_ai_newsletter</span> • PostgreSQL • LM Studio • Gemini</p>
+      </div>
+    </div>
+    <div class="flex items-center space-x-3">
+      <button @click="triggerIngest()" :disabled="ingestLoading" class="px-3.5 py-2 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-200 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition border border-slate-600" title="Wyzwól zbieranie dzienne w n8n (Workflow A)">
+        <span x-show="!ingestLoading">⚡ Zbieraj Dzienne (A)</span>
+        <span x-show="ingestLoading" class="animate-pulse">⏳ Ingestia w toku...</span>
+      </button>
+      <button @click="dispatchNewsletter(true)" :disabled="dispatching" class="px-3.5 py-2 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-200 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition border border-slate-600" title="Wyślij testowe wydanie tylko do Redaktora">
+        <span>📧 Wyślij Test</span>
+      </button>
+      <button @click="dispatchNewsletter(false)" :disabled="dispatching" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition shadow shadow-emerald-600/30">
+        <span>🚀 Wyślij Wydanie (BCC)</span>
+      </button>
+      <button @click="loadAll()" class="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-200 transition" title="Odśwież wszystko">
+        🔄
+      </button>
+    </div>
+  </header>
+
+  <!-- Pasek zakładek i statystyk -->
+  <div class="bg-slate-800 border-b border-slate-700 px-6 py-2.5 flex flex-wrap items-center justify-between gap-y-2">
+    <div class="flex space-x-2">
+      <button @click="activeTab = 'curation'" :class="activeTab === 'curation' ? 'bg-indigo-600 text-white shadow shadow-indigo-600/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-300'" class="px-4 py-1.5 rounded-lg text-xs font-semibold transition">
+        📋 Kuracja Artykułów (HITL)
+      </button>
+      <button @click="activeTab = 'preview'; renderPreview()" :class="activeTab === 'preview' ? 'bg-indigo-600 text-white shadow shadow-indigo-600/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-300'" class="px-4 py-1.5 rounded-lg text-xs font-semibold transition">
+        ✨ Live Preview HTML
+      </button>
+      <button @click="activeTab = 'archive'; loadEditions()" :class="activeTab === 'archive' ? 'bg-indigo-600 text-white shadow shadow-indigo-600/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-300'" class="px-4 py-1.5 rounded-lg text-xs font-semibold transition">
+        🗄️ Archiwum Wydań
+      </button>
+      <button @click="activeTab = 'sources'" :class="activeTab === 'sources' ? 'bg-indigo-600 text-white shadow shadow-indigo-600/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-300'" class="px-4 py-1.5 rounded-lg text-xs font-semibold transition">
+        ⚙️ Źródła, Taksonomia & Odbiorcy
+      </button>
+    </div>
+
+    <!-- Szybkie KPI -->
+    <div class="flex items-center space-x-4 text-xs font-medium">
+      <span class="text-slate-400">Artykuły: <strong class="text-slate-200" x-text="stats.total">0</strong></span>
+      <span class="text-amber-400">Zebrane: <strong x-text="stats.collected">0</strong></span>
+      <span class="text-emerald-400">Zatwierdzone: <strong x-text="stats.approved">0</strong></span>
+      <span class="text-cyan-400">Aktywne feedy: <strong x-text="stats.active_feeds">0</strong></span>
+      <span class="text-indigo-400">Odbiorcy: <strong x-text="stats.active_subscribers + '/' + stats.total_subscribers">0/0</strong></span>
+    </div>
+  </div>
+
+  <!-- Główny kontener -->
+  <main class="flex-1 p-6 max-w-7xl mx-auto w-full">
+
+    <!-- ========================================== -->
+    <!-- WIDOK 1: KURACJA ARTYKUŁÓW (HITL) -->
+    <!-- ========================================== -->
+    <section x-show="activeTab === 'curation'" class="space-y-4">
+      
+      <!-- WIDŻET INTELIGENTNEJ GOTOWOŚCI WYDANIA (EARLY DISPATCH ALERT) -->
+      <div class="bg-gradient-to-r from-slate-800 to-indigo-950/60 border border-slate-700/80 rounded-xl p-4 shadow-xl transition-all">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <!-- Lewa strona: Status, Pasek postępu, Opis -->
+          <div class="space-y-2 flex-1">
+            <div class="flex items-center space-x-2.5">
+              <span class="text-xl">🚀</span>
+              <h2 class="text-sm font-bold text-white flex items-center space-x-2">
+                <span>Wskaźnik Gotowości Wydania</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border"
+                      :class="readiness.is_ready ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-slate-700 text-slate-300 border-slate-600'"
+                      x-text="readiness.badge_label || (readiness.is_ready ? 'WYDANIE GOTOWE DO WYSYŁKI' : 'W TRAKCIE AGREGACJI')">
+                </span>
+              </h2>
+            </div>
+            
+            <!-- Progress bar -->
+            <div class="flex items-center space-x-3">
+              <div class="flex-1 bg-slate-900 rounded-full h-2.5 overflow-hidden border border-slate-700/60">
+                <div class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 rounded-full transition-all duration-700"
+                     :style="'width: ' + (readiness.percentage || 0) + '%;'"></div>
+              </div>
+              <span class="text-xs font-mono font-bold text-indigo-300 shrink-0" x-text="(readiness.percentage || 0) + '%'">0%</span>
+            </div>
+
+            <!-- Metryki i komunikat -->
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-300">
+              <p class="font-medium" x-text="readiness.message || 'Sprawdzanie masy krytycznej...'"></p>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400 border-l border-slate-700 pl-3">
+                <span>Zatwierdzone: <strong class="text-emerald-400" x-text="readiness.approved_count || 0">0</strong></span>
+                <span>Źródła: <strong class="text-indigo-400" x-text="readiness.unique_sources_count || 0">0</strong></span>
+                <span>📅 Zakres materiałów: <strong class="text-amber-300 font-mono" x-text="readiness.date_span_label || 'Brak'">Brak</strong></span>
+                <span>Ostatnia wysyłka: <strong class="text-slate-300" x-text="readiness.last_edition_date || 'Brak'">Brak</strong></span>
+              </div>
+            </div>
+
+            <!-- Podsumowanie struktury źródeł -->
+            <div class="text-[11px] text-slate-400 flex flex-wrap items-center gap-1.5 pt-0.5" x-show="readiness.sources_breakdown">
+              <span class="text-slate-500">Struktura źródeł w puli wydania:</span>
+              <span class="text-indigo-300 font-medium" x-text="readiness.sources_breakdown"></span>
+            </div>
+
+            <!-- Dynamiczne alerty (Aging & Diversity) -->
+            <div class="space-y-1.5 pt-1.5" x-show="readiness.aging_warning || readiness.dominant_feed_warning">
+              <template x-if="readiness.aging_warning">
+                <div class="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center space-x-2">
+                  <span>⏳</span>
+                  <span x-text="readiness.aging_warning"></span>
+                </div>
+              </template>
+              <template x-if="readiness.dominant_feed_warning">
+                <div class="p-2.5 rounded-lg bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs flex items-center space-x-2">
+                  <span>⚖️</span>
+                  <span x-text="readiness.dominant_feed_warning"></span>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <!-- Prawa strona: Przycisk Wcześniejszej Wysyłki -->
+          <div class="shrink-0 flex items-center">
+            <button @click="dispatchNewsletter(false)" :disabled="dispatching" class="px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition shadow-lg shadow-emerald-600/30 flex items-center space-x-2 border border-emerald-400/30">
+              <span>🚀 Wyślij Wydanie Śródtygodniowe</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PASEK FILTROWANIA I WYSZUKIWARKI -->
+      <div class="bg-slate-800/90 border border-slate-700 rounded-xl p-4 space-y-3 shadow-lg">
+        <!-- Rząd 1: Filtry statusów + Licznik wyników -->
+        <div class="flex flex-wrap gap-3 items-center justify-between border-b border-slate-700/60 pb-3">
+          <div class="flex flex-wrap gap-2 items-center">
+            <span class="text-xs text-slate-400 font-semibold mr-1">Status:</span>
+            <button @click="statusFilter = 'APPROVED'; applyFilters()" :class="statusFilter === 'APPROVED' ? 'bg-emerald-600 text-white shadow shadow-emerald-600/30 font-bold' : 'bg-slate-700 text-slate-300 font-semibold'" class="px-3 py-1.5 rounded-lg text-xs transition">
+              ✅ Zatwierdzone (Do wysyłki)
+            </button>
+            <button @click="statusFilter = 'COLLECTED'; applyFilters()" :class="statusFilter === 'COLLECTED' ? 'bg-amber-600 text-white shadow shadow-amber-600/30 font-bold' : 'bg-slate-700 text-slate-300 font-semibold'" class="px-3 py-1.5 rounded-lg text-xs transition">
+              📥 Nowe (Do weryfikacji)
+            </button>
+            <button @click="statusFilter = 'REJECTED'; applyFilters()" :class="statusFilter === 'REJECTED' ? 'bg-rose-600 text-white shadow shadow-rose-600/30 font-bold' : 'bg-slate-700 text-slate-300 font-semibold'" class="px-3 py-1.5 rounded-lg text-xs transition">
+              ❌ Odrzucone
+            </button>
+            <button @click="statusFilter = 'SENT'; applyFilters()" :class="statusFilter === 'SENT' ? 'bg-sky-600 text-white shadow shadow-sky-600/30 font-bold' : 'bg-slate-700 text-slate-300 font-semibold'" class="px-3 py-1.5 rounded-lg text-xs transition">
+              📬 Wysłane
+            </button>
+            <button @click="statusFilter = 'ALL'; applyFilters()" :class="statusFilter === 'ALL' ? 'bg-indigo-600 text-white shadow shadow-indigo-600/30 font-bold' : 'bg-slate-700 text-slate-400 font-medium'" class="px-3 py-1.5 rounded-lg text-xs transition">
+              Wszystkie
+            </button>
+          </div>
+          <div class="text-xs text-slate-400">
+            Wyniki wyszukiwania: <span class="font-bold text-indigo-400" x-text="totalArticles">0</span>
+          </div>
+        </div>
+
+        <!-- Rząd 2: Wyszukiwarka, źródła, kategorie, data, score -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
+          <!-- Wyszukiwarka po tytule -->
+          <div class="lg:col-span-3 relative">
+            <input type="text" x-model="searchQuery" @input.debounce.300ms="applyFilters()" placeholder="🔍 Szukaj w tytule..." class="w-full bg-slate-900 border border-slate-700 rounded-lg pl-3 pr-8 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition">
+            <button x-show="searchQuery" @click="searchQuery = ''; applyFilters()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 text-xs">✕</button>
+          </div>
+
+          <!-- Filtr po źródle -->
+          <div class="lg:col-span-3">
+            <select x-model="selectedFeed" @change="applyFilters()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition">
+              <option value="">📰 Wszystkie źródła</option>
+              <template x-for="feed in filterOptions.feeds" :key="feed">
+                <option :value="feed" x-text="feed"></option>
+              </template>
+            </select>
+          </div>
+
+          <!-- Filtr po kategorii -->
+          <div class="lg:col-span-2">
+            <select x-model="selectedCategory" @change="applyFilters()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition">
+              <option value="">🏷️ Wszystkie kategorie</option>
+              <template x-for="cat in filterOptions.categories" :key="cat">
+                <option :value="cat" x-text="cat"></option>
+              </template>
+            </select>
+          </div>
+
+          <!-- Filtr po dacie publikacji -->
+          <div class="lg:col-span-2">
+            <select x-model="selectedDatePreset" @change="applyFilters()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition">
+              <option value="">📅 Wszystkie daty</option>
+              <option value="24h">📅 Ostatnie 24h</option>
+              <option value="3d">📅 Ostatnie 3 dni</option>
+              <option value="7d">📅 Ostatnie 7 dni</option>
+              <option value="14d">📅 Ostatnie 14 dni</option>
+              <option value="30d">📅 Ostatnie 30 dni</option>
+            </select>
+          </div>
+
+          <!-- Min. Score i Reset -->
+          <div class="lg:col-span-2 flex items-center space-x-2">
+            <select x-model="selectedMinScore" @change="applyFilters()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition">
+              <option value="">⭐ Wszystkie</option>
+              <option value="8">⭐ &ge; 8</option>
+              <option value="6">⭐ &ge; 6</option>
+            </select>
+            <button @click="resetFilters()" class="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-300 text-xs transition shrink-0" title="Zresetuj filtry">
+              ↺
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pasek Paginacji i Rozmiaru Strony (Górny) (BL-09) -->
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-800/80 border border-slate-700/80 px-4 py-2.5 rounded-xl text-xs shadow-md">
+        <div class="flex items-center space-x-3 text-slate-300">
+          <div>
+            Łącznie znaleziono: <strong class="text-white font-bold" x-text="totalArticles">0</strong> artykułów
+            <span class="text-slate-500 text-[11px]" x-show="totalArticles > 0" x-text="'(strona ' + currentPage + ' z ' + totalPages + ')'"></span>
+          </div>
+          <div class="h-4 w-px bg-slate-700 hidden sm:block"></div>
+          <div class="flex items-center space-x-1.5">
+            <span class="text-slate-400">Na stronę:</span>
+            <select x-model="pageSize" @change="changePageSize($event.target.value)" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 text-xs focus:outline-none focus:border-indigo-500">
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+              <option value="200">200</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Przyciski nawigacji stronicowania -->
+        <div class="flex items-center space-x-1 font-mono text-xs" x-show="totalPages > 1">
+          <button @click="goToPage(1)" :disabled="currentPage === 1" 
+                  class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 rounded transition" title="Pierwsza strona">
+            «
+          </button>
+          <button @click="goToPage(currentPage - 1)" :disabled="currentPage === 1" 
+                  class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 rounded transition" title="Poprzednia strona">
+            ‹
+          </button>
+
+          <template x-for="p in getPageNumbers()" :key="p">
+            <span>
+              <template x-if="p === '...'">
+                <span class="px-2 py-1 text-slate-500">...</span>
+              </template>
+              <template x-if="p !== '...'">
+                <button @click="goToPage(p)" 
+                        class="px-2.5 py-1 rounded font-bold transition"
+                        :class="currentPage === p ? 'bg-indigo-600 text-white shadow shadow-indigo-600/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-300'"
+                        x-text="p"></button>
+              </template>
+            </span>
+          </template>
+
+          <button @click="goToPage(currentPage + 1)" :disabled="currentPage === totalPages" 
+                  class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 rounded transition" title="Następna strona">
+            ›
+          </button>
+          <button @click="goToPage(totalPages)" :disabled="currentPage === totalPages" 
+                  class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 rounded transition" title="Ostatnia strona">
+            »
+          </button>
+        </div>
+      </div>
+
+      <!-- Pasek Akcji Masowych / Zaznaczania (BL-05) -->
+      <div class="flex flex-wrap items-center justify-between text-xs text-slate-400 bg-slate-800/60 px-4 py-2 rounded-xl border border-slate-700/60 gap-2">
+        <div class="flex items-center space-x-2.5">
+          <input type="checkbox" id="selectAllCheckbox" 
+                 :checked="isAllSelected()" 
+                 @change="toggleSelectAll()"
+                 class="w-4 h-4 rounded bg-slate-900 border-slate-600 text-indigo-600 focus:ring-0 focus:ring-offset-0 cursor-pointer">
+          <label for="selectAllCheckbox" class="cursor-pointer font-medium text-slate-200 select-none flex items-center space-x-1.5">
+            <span>Zaznacz widoczne na tej stronie</span>
+            <span class="text-indigo-400 font-bold" x-text="'(' + articles.length + ')'"></span>
+          </label>
+        </div>
+        <div class="text-[11px] flex items-center space-x-3">
+          <span x-show="selectedArticleIds.length > 0" class="text-indigo-300 font-semibold" x-text="'Wybrano: ' + selectedArticleIds.length + ' pozycji'"></span>
+          <button x-show="selectedArticleIds.length > 0" @click="selectedArticleIds = []" class="text-slate-400 hover:text-white underline">
+            Odznacz wszystkie
+          </button>
+        </div>
+      </div>
+
+      <!-- LISTA ARTYKUŁÓW -->
+      <div class="space-y-3">
+        <!-- Stan ładowania -->
+        <template x-if="loadingArticles">
+          <div class="p-8 text-center text-slate-500 text-sm border border-dashed border-slate-800 rounded-xl">
+            Ładowanie artykułów z PostgreSQL...
+          </div>
+        </template>
+
+        <!-- Pusty wynik wyszukiwania -->
+        <template x-if="!loadingArticles && filteredArticles.length === 0">
+          <div class="p-12 text-center text-slate-500 text-sm border border-dashed border-slate-800 rounded-xl space-y-2">
+            <p class="text-base font-semibold text-slate-400">Brak artykułów spełniających wybrane kryteria.</p>
+            <p class="text-xs">Zmień filtr statusu lub zresetuj wyszukiwarkę przyciskiem ↺.</p>
+          </div>
+        </template>
+
+        <!-- Karta pojedynczego artykułu -->
+        <template x-for="art in filteredArticles" :key="art.id">
+          <div class="bg-slate-800/90 border rounded-xl p-4 transition-all space-y-3 shadow-md"
+               :class="selectedArticleIds.includes(art.id) ? 'border-indigo-500 bg-slate-800' : 'border-slate-700/80 hover:border-slate-600'">
+            <!-- Nagłówek karty -->
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/50 pb-2">
+              <div class="flex items-center space-x-2.5">
+                <input type="checkbox" :value="art.id" x-model="selectedArticleIds"
+                       class="w-4 h-4 rounded bg-slate-900 border-slate-600 text-indigo-600 focus:ring-0 focus:ring-offset-0 cursor-pointer">
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  <span class="font-bold text-indigo-400 uppercase tracking-wide" x-text="art.feed_name || 'RSS'"></span>
+                  <span class="text-slate-600">•</span>
+                  <span class="text-slate-400" x-text="art.category || 'Tech'"></span>
+                  <span class="text-slate-600">•</span>
+                  <span class="px-2 py-0.5 rounded text-[11px] font-bold"
+                        :class="art.relevance_score >= 8 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : (art.relevance_score >= 6 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-slate-700 text-slate-400')"
+                        x-text="'Score: ' + (art.relevance_score || 0) + '/10'"></span>
+                  <span class="text-slate-600">•</span>
+                  <span class="text-slate-400 font-mono text-[11px]" x-text="formatDate(art.published_at || art.created_at)"></span>
+                </div>
+              </div>
+
+              <!-- Plakietka Statusu -->
+              <div>
+                <template x-if="art.status === 'APPROVED'">
+                  <span class="px-2 py-0.5 rounded font-bold text-[11px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">✓ ZATWIERDZONE (DO WYSYŁKI)</span>
+                </template>
+                <template x-if="art.status === 'COLLECTED'">
+                  <span class="px-2 py-0.5 rounded font-bold text-[11px] bg-amber-500/20 text-amber-300 border border-amber-500/40">⏳ NOWE (DO WERYFIKACJI)</span>
+                </template>
+                <template x-if="art.status === 'REJECTED'">
+                  <span class="px-2 py-0.5 rounded font-bold text-[11px] bg-rose-500/20 text-rose-300 border border-rose-500/40">✕ ODRZUCONE</span>
+                </template>
+                <template x-if="art.status === 'SENT'">
+                  <span class="px-2 py-0.5 rounded font-bold text-[11px] bg-sky-500/20 text-sky-300 border border-sky-500/40" x-text="'📬 WYSŁANE ' + formatDate(art.sent_at)"></span>
+                </template>
+              </div>
+            </div>
+
+            <!-- Tytuł i Treść -->
+            <div>
+              <h3 class="text-sm font-bold text-white hover:text-indigo-300 transition">
+                <a :href="art.link" target="_blank" rel="noopener noreferrer" class="flex items-center space-x-1.5">
+                  <span x-text="art.title"></span>
+                  <span class="text-slate-500 text-xs">↗</span>
+                </a>
+              </h3>
+              <p class="text-xs text-slate-300 mt-1.5 line-clamp-2 leading-relaxed" x-text="cleanSummary(art.summary)"></p>
+            </div>
+
+            <!-- Uzasadnienie AI (Reason) -->
+            <div class="p-2.5 rounded-lg bg-slate-900/60 border border-slate-700/60 text-xs flex items-start space-x-2" x-show="art.relevance_reason">
+              <span class="text-indigo-400 shrink-0">💡</span>
+              <p class="text-slate-400 italic line-clamp-2" x-text="art.relevance_reason"></p>
+            </div>
+
+            <!-- Stopka z akcjami per status -->
+            <div class="flex items-center justify-between pt-1">
+              <span class="text-[11px] font-mono text-slate-500" x-text="'ID: #' + art.id"></span>
+              
+              <div class="flex items-center space-x-2">
+                <!-- Akcje dla APPROVED -->
+                <template x-if="art.status === 'APPROVED'">
+                  <div class="flex items-center space-x-2">
+                    <span class="text-xs text-emerald-400 font-medium hidden sm:inline mr-1">Trafi do wydania</span>
+                    <button @click="updateStatus(art.id, 'REJECTED')" class="px-3 py-1.5 bg-slate-700/80 hover:bg-rose-600 text-slate-300 hover:text-white rounded-lg text-xs font-semibold transition" title="Odrzuć z wydania">
+                      <span>❌ Odrzuć</span>
+                    </button>
+                    <button @click="updateStatus(art.id, 'COLLECTED')" class="px-2.5 py-1.5 bg-slate-700/80 hover:bg-slate-600 text-slate-300 rounded-lg text-xs font-medium transition" title="Cofnij do weryfikacji">
+                      <span>↩ Do nowych</span>
+                    </button>
+                  </div>
+                </template>
+
+                <!-- Akcje dla COLLECTED -->
+                <template x-if="art.status === 'COLLECTED'">
+                  <div class="flex items-center space-x-2">
+                    <button @click="updateStatus(art.id, 'APPROVED')" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition shadow shadow-emerald-600/30 flex items-center space-x-1" title="Zatwierdź do wydania">
+                      <span>✅ Zatwierdź</span>
+                    </button>
+                    <button @click="updateStatus(art.id, 'REJECTED')" class="px-2.5 py-1.5 bg-slate-700/80 hover:bg-rose-600 text-slate-300 hover:text-white rounded-lg text-xs font-semibold transition" title="Odrzuć artykuł">
+                      <span>❌ Odrzuć</span>
+                    </button>
+                  </div>
+                </template>
+
+                <!-- Akcje dla REJECTED -->
+                <template x-if="art.status === 'REJECTED'">
+                  <div class="flex items-center space-x-2">
+                    <button @click="updateStatus(art.id, 'APPROVED')" class="px-3 py-1.5 bg-slate-700 hover:bg-emerald-600 text-slate-200 hover:text-white rounded-lg text-xs font-semibold transition" title="Przywróć i zatwierdź">
+                      <span>✅ Przywróć i zatwierdź</span>
+                    </button>
+                    <button @click="updateStatus(art.id, 'COLLECTED')" class="px-2.5 py-1.5 bg-slate-700/80 hover:bg-slate-600 text-slate-300 rounded-lg text-xs font-medium transition" title="Przywróć do nowych">
+                      <span>↩ Do nowych</span>
+                    </button>
+                  </div>
+                </template>
+
+                <!-- Akcje dla SENT -->
+                <template x-if="art.status === 'SENT'">
+                  <span class="text-xs text-sky-400 font-medium">Zarchiwizowane w historii</span>
+                </template>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Pasek Paginacji (Dolny) (BL-09) -->
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-800/80 border border-slate-700/80 px-4 py-2.5 rounded-xl text-xs shadow-md" x-show="totalArticles > 0">
+        <div class="text-slate-400">
+          Strona <strong class="text-white" x-text="currentPage">1</strong> z <strong class="text-white" x-text="totalPages">1</strong> (<span x-text="totalArticles">0</span> artykułów)
+        </div>
+
+        <!-- Przyciski nawigacji stronicowania -->
+        <div class="flex items-center space-x-1 font-mono text-xs" x-show="totalPages > 1">
+          <button @click="goToPage(1)" :disabled="currentPage === 1" 
+                  class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 rounded transition" title="Pierwsza strona">
+            «
+          </button>
+          <button @click="goToPage(currentPage - 1)" :disabled="currentPage === 1" 
+                  class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 rounded transition" title="Poprzednia strona">
+            ‹
+          </button>
+
+          <template x-for="p in getPageNumbers()" :key="p">
+            <span>
+              <template x-if="p === '...'">
+                <span class="px-2 py-1 text-slate-500">...</span>
+              </template>
+              <template x-if="p !== '...'">
+                <button @click="goToPage(p)" 
+                        class="px-2.5 py-1 rounded font-bold transition"
+                        :class="currentPage === p ? 'bg-indigo-600 text-white shadow shadow-indigo-600/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-300'"
+                        x-text="p"></button>
+              </template>
+            </span>
+          </template>
+
+          <button @click="goToPage(currentPage + 1)" :disabled="currentPage === totalPages" 
+                  class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 rounded transition" title="Następna strona">
+            ›
+          </button>
+          <button @click="goToPage(totalPages)" :disabled="currentPage === totalPages" 
+                  class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 rounded transition" title="Ostatnia strona">
+            »
+          </button>
+        </div>
+      </div>
+
+      <!-- Pływający pasek akcji masowych (BL-05) -->
+      <div x-show="selectedArticleIds.length > 0 && activeTab === 'curation'" 
+           x-transition:enter="transition ease-out duration-200 transform"
+           x-transition:enter-start="translate-y-8 opacity-0"
+           x-transition:enter-end="translate-y-0 opacity-100"
+           x-transition:leave="transition ease-in duration-150 transform"
+           x-transition:leave-start="translate-y-0 opacity-100"
+           x-transition:leave-end="translate-y-8 opacity-0"
+           class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-800/95 backdrop-blur-md border border-indigo-500/50 shadow-2xl shadow-indigo-950/80 rounded-2xl px-5 py-3 flex flex-wrap items-center gap-3 text-xs font-semibold">
+        <div class="flex items-center space-x-2 text-white">
+          <span class="w-6 h-6 rounded-full bg-indigo-600 flex items-center justify-center text-xs font-bold" x-text="selectedArticleIds.length">0</span>
+          <span class="font-bold">Zaznaczono artykułów</span>
+        </div>
+        <div class="h-4 w-px bg-slate-700 hidden sm:block"></div>
+        <div class="flex items-center space-x-2">
+          <button @click="bulkUpdateStatus('APPROVED')" :disabled="isBulkUpdating"
+                  class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg flex items-center space-x-1 shadow shadow-emerald-700/30 transition disabled:opacity-50">
+            <span>✅ Zatwierdź</span>
+            <span x-text="'(' + selectedArticleIds.length + ')'"></span>
+          </button>
+          <button @click="bulkUpdateStatus('REJECTED')" :disabled="isBulkUpdating"
+                  class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg flex items-center space-x-1 shadow shadow-rose-700/30 transition disabled:opacity-50">
+            <span>❌ Odrzuć</span>
+            <span x-text="'(' + selectedArticleIds.length + ')'"></span>
+          </button>
+          <button @click="bulkUpdateStatus('COLLECTED')" :disabled="isBulkUpdating"
+                  class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg flex items-center space-x-1 transition disabled:opacity-50"
+                  title="Cofnij do weryfikacji">
+            <span>↩ Do nowych</span>
+          </button>
+          <button @click="selectedArticleIds = []" 
+                  class="px-2.5 py-1.5 text-slate-400 hover:text-white rounded-lg transition" title="Odznacz wszystko">
+            ✕
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- WIDOK 2: LIVE PREVIEW HTML -->
+    <!-- ========================================== -->
+    <section x-show="activeTab === 'preview'" class="space-y-4">
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center space-x-2">
+            <span>Podgląd Wydania Newslettera</span>
+            <span class="text-xs bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full border border-indigo-500/30" x-text="stats.approved + ' zatwierdzonych artykułów'"></span>
+          </h2>
+          <p class="text-xs text-slate-400">Renderowane na żywo na podstawie bazy PostgreSQL ze statusem <span class="font-mono text-emerald-400">APPROVED</span>.</p>
+        </div>
+        <div class="flex items-center space-x-3">
+          <button @click="renderPreview()" :disabled="previewLoading" class="px-3.5 py-1.5 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-200 rounded-lg text-xs font-semibold transition">
+            <span x-show="!previewLoading">🔄 Odśwież Kod</span>
+            <span x-show="previewLoading" class="animate-pulse">Generowanie...</span>
+          </button>
+          <button @click="dispatchNewsletter(true)" :disabled="dispatching" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition">
+            <span>📧 Wyślij Test</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- KARTA KOMENTARZA REDAKTORSKIEGO (BL-04) -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 shadow-lg space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center space-x-2">
+            <span class="text-base">✍️</span>
+            <h3 class="text-xs font-bold text-white uppercase tracking-wider">Komentarz Redaktorski do Bieżącego Wydania</h3>
+            <span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full border border-amber-500/30">Opcjonalny wstęp</span>
+          </div>
+          <div class="flex items-center space-x-2">
+            <button x-show="editorialNote" @click="editorialNote = ''; renderPreview()" class="text-xs text-slate-400 hover:text-rose-400 transition">
+              ✕ Wyczyść
+            </button>
+            <button @click="renderPreview()" class="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition shadow shadow-indigo-600/20">
+              🔄 Zastosuj w Podglądzie
+            </button>
+          </div>
+        </div>
+        <textarea x-model="editorialNote" @keydown.enter.ctrl="renderPreview()" rows="2" placeholder="Wpisz osobiste przemyślenia, motyw przewodni tygodnia lub rekomendację redaktora... Zostanie umieszczona na samej górze wydania pod nagłówkiem «Słowo od Redaktora»." class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition font-sans leading-relaxed"></textarea>
+      </div>
+
+      <div class="bg-white rounded-xl overflow-hidden shadow-2xl border border-slate-700 h-[750px] relative">
+        <template x-if="previewLoading">
+          <div class="absolute inset-0 bg-slate-900/90 flex flex-col items-center justify-center space-y-3 z-10 text-slate-200">
+            <span class="text-3xl animate-spin">⚡</span>
+            <p class="text-sm font-semibold">Generowanie podglądu przez model AI...</p>
+          </div>
+        </template>
+        <iframe :srcdoc="previewHtml" class="w-full h-full border-0"></iframe>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- WIDOK: ARCHIWUM WYDAŃ (BL-03) -->
+    <!-- ========================================== -->
+    <section x-show="activeTab === 'archive'" class="space-y-4">
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between shadow-lg">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center space-x-2">
+            <span>🗄️ Archiwum Wygenerowanych Wydań Newslettera</span>
+            <span class="text-xs bg-indigo-500/20 text-indigo-300 px-2.5 py-0.5 rounded-full border border-indigo-500/30 font-mono" x-text="editions.length + ' wydań'">0 wydań</span>
+          </h2>
+          <p class="text-xs text-slate-400">Kompletny rejestr wydań zarejestrowanych w tabeli <span class="font-mono text-indigo-400">newsletter_editions</span> z opcją inspekcji i pobrania pliku HTML.</p>
+        </div>
+        <div>
+          <button @click="loadEditions()" :disabled="loadingEditions" class="px-3.5 py-1.5 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-200 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5">
+            <span x-show="!loadingEditions">🔄 Odśwież Archiwum</span>
+            <span x-show="loadingEditions" class="animate-pulse">Ładowanie...</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tabela Wydań -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl overflow-hidden shadow-lg">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-900/70 text-slate-400 border-b border-slate-700">
+              <tr>
+                <th class="px-6 py-3 font-semibold">ID</th>
+                <th class="px-6 py-3 font-semibold">Temat Wydania</th>
+                <th class="px-6 py-3 font-semibold">Data Wysyłki</th>
+                <th class="px-6 py-3 text-center font-semibold">Liczba Tematów</th>
+                <th class="px-6 py-3 text-center font-semibold">Odbiorcy BCC</th>
+                <th class="px-6 py-3 text-right font-semibold">Akcje</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-700/60">
+              <template x-if="loadingEditions">
+                <tr><td colspan="6" class="px-6 py-8 text-center text-slate-400">Ładowanie historii wydań z bazy PostgreSQL...</td></tr>
+              </template>
+              <template x-if="!loadingEditions && editions.length === 0">
+                <tr>
+                  <td colspan="6" class="px-6 py-12 text-center text-slate-400 space-y-2">
+                    <p class="text-base font-semibold text-slate-300">Brak zarejestrowanych wydań w archiwum.</p>
+                    <p class="text-xs text-slate-500">Pierwsze wydanie pojawi się tutaj automatycznie po wysłaniu newslettera (lub wyzwoleniu akcji „Wyślij Wydanie (BCC)”).</p>
+                  </td>
+                </tr>
+              </template>
+              <template x-for="e in editions" :key="e.id">
+                <tr class="hover:bg-slate-700/30 transition">
+                  <td class="px-6 py-3.5 font-mono text-slate-400 font-bold" x-text="'#' + e.id"></td>
+                  <td class="px-6 py-3.5 font-bold text-white max-w-md truncate" x-text="e.subject"></td>
+                  <td class="px-6 py-3.5 text-slate-300 font-mono" x-text="formatDate(e.sent_at)"></td>
+                  <td class="px-6 py-3.5 text-center">
+                    <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30" x-text="(e.articles_count || 0) + ' art.'"></span>
+                  </td>
+                  <td class="px-6 py-3.5 text-center font-mono text-slate-300" x-text="(e.recipient_count || 'BCC') + ' os.'"></td>
+                  <td class="px-6 py-3.5 text-right space-x-2">
+                    <button @click="openEditionModal(e.id)" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition shadow shadow-indigo-600/20">
+                      👁️ Podgląd
+                    </button>
+                    <a :href="'/api/proc_002_ai_newsletter/editions/' + e.id + '/download'" download class="inline-flex items-center px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-xs font-medium transition border border-slate-600">
+                      💾 Pobierz .html
+                    </a>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- MODAL PODGLĄDU WYDANIA ARCHIWALNEGO -->
+      <div x-show="activeEditionModal !== null" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4" style="display: none;">
+        <div @click.away="closeEditionModal()" class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+          <!-- Nagłówek modalu -->
+          <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-800/60">
+            <div class="space-y-0.5">
+              <div class="flex items-center space-x-2">
+                <span class="text-xs font-mono font-bold text-indigo-400" x-text="'Wydanie #' + (activeEditionModal ? activeEditionModal.id : '')"></span>
+                <span class="text-slate-600">•</span>
+                <h3 class="text-base font-bold text-white truncate max-w-xl" x-text="activeEditionModal ? activeEditionModal.subject : ''"></h3>
+              </div>
+              <p class="text-xs text-slate-400 font-mono">
+                Wysłano: <span x-text="activeEditionModal ? formatDate(activeEditionModal.sent_at) : ''"></span> &bull; 
+                Tematów: <span x-text="activeEditionModal ? activeEditionModal.articles_count : 0"></span> &bull; 
+                Odbiorców: <span x-text="activeEditionModal ? activeEditionModal.recipient_count : 0"></span>
+              </p>
+            </div>
+            <div class="flex items-center space-x-2">
+              <template x-if="activeEditionModal">
+                <a :href="'/api/proc_002_ai_newsletter/editions/' + activeEditionModal.id + '/download'" download class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold transition border border-slate-700 flex items-center space-x-1">
+                  <span>💾 Pobierz HTML</span>
+                </a>
+              </template>
+              <button @click="closeEditionModal()" class="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition">✕</button>
+            </div>
+          </div>
+          <!-- Treść modalu (Iframe z kodem HTML) -->
+          <div class="flex-1 bg-white p-0 overflow-hidden relative min-h-[500px]">
+            <template x-if="modalLoading">
+              <div class="absolute inset-0 bg-slate-900/90 flex flex-col items-center justify-center space-y-3 z-10 text-slate-200">
+                <span class="text-3xl animate-spin">⚡</span>
+                <p class="text-sm font-semibold">Ładowanie archiwalnego wydania...</p>
+              </div>
+            </template>
+            <iframe :srcdoc="activeEditionModal ? activeEditionModal.html_body : ''" class="w-full h-full min-h-[550px] border-0"></iframe>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- WIDOK 3: ŹRÓDŁA, TAKSONOMIA & ODBIORCY -->
+    <!-- ========================================== -->
+    <section x-show="activeTab === 'sources'" class="space-y-6">
+
+      <!-- Sekcja Odbiorców Newslettera (Subscribers) -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 space-y-4 shadow-lg">
+        <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span>👥 Odbiorcy Newslettera (Lista Dystrybucyjna BCC)</span>
+              <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30" x-text="subscribers.length">0</span>
+            </h3>
+            <p class="text-xs text-slate-400">Zarządzaj adresami e-mail, do których dynamicznie wysyłana jest kopia ukryta newslettera.</p>
+          </div>
+        </div>
+
+        <!-- Formularz dodawania odbiorcy -->
+        <form @submit.prevent="addSubscriber()" class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end bg-slate-900/60 p-3.5 rounded-xl border border-slate-700/60">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Adres E-mail:</label>
+            <input type="email" x-model="newSubEmail" required placeholder="np. jan.kowalski@example.com" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Imię / Opis:</label>
+            <input type="text" x-model="newSubName" placeholder="np. Jan Kowalski" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+          </div>
+          <div>
+            <button type="submit" class="w-full py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition shadow shadow-indigo-600/30">
+              ➕ Dodaj Subskrybenta
+            </button>
+          </div>
+        </form>
+
+        <!-- Tabela Subskrybentów -->
+        <div class="overflow-x-auto rounded-lg border border-slate-700/80">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-900/70 text-slate-400 border-b border-slate-700">
+              <tr>
+                <th class="px-4 py-2.5">Adres E-mail</th>
+                <th class="px-4 py-2.5">Nazwa / Opis</th>
+                <th class="px-4 py-2.5">Data dodania</th>
+                <th class="px-4 py-2.5 text-center">Status</th>
+                <th class="px-4 py-2.5 text-right">Akcje</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-700/60">
+              <template x-if="subscribers.length === 0">
+                <tr><td colspan="5" class="px-4 py-6 text-center text-slate-500">Brak zarejestrowanych odbiorców.</td></tr>
+              </template>
+              <template x-for="sub in subscribers" :key="sub.id">
+                <tr class="hover:bg-slate-700/30 transition">
+                  <td class="px-4 py-2.5 font-mono text-slate-200 font-medium" x-text="sub.email"></td>
+                  <td class="px-4 py-2.5 text-slate-300" x-text="sub.name || '—'"></td>
+                  <td class="px-4 py-2.5 text-slate-400 font-mono text-[11px]" x-text="formatDate(sub.created_at)"></td>
+                  <td class="px-4 py-2.5 text-center">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold"
+                          :class="sub.is_active ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-slate-700 text-slate-400 border border-slate-600'"
+                          x-text="sub.is_active ? 'Aktywny' : 'Wstrzymany'"></span>
+                  </td>
+                  <td class="px-4 py-2.5 text-right space-x-1.5">
+                    <button @click="toggleSubscriber(sub.id)" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded text-[11px] font-medium transition"
+                            x-text="sub.is_active ? 'Wstrzymaj' : 'Włącz'"></button>
+                    <button @click="deleteSubscriber(sub.id, sub.email)" class="px-2.5 py-1 bg-slate-700 hover:bg-rose-600 text-slate-300 hover:text-white rounded text-[11px] font-medium transition">
+                      Usuń
+                    </button>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Nagłówek i Formularz Dodawania Feeda -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-lg">
+        <h2 class="text-base font-bold text-white mb-4 flex items-center space-x-2">
+          <span>➕ Dodaj Nowy Kanał RSS</span>
+        </h2>
+        <form @submit.prevent="addFeed()" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Nazwa Źródła (Wydawca):</label>
+            <input type="text" x-model="newFeedName" required placeholder="np. Simon Willison's Weblog" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500">
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Adres URL Feeda RSS / Atom:</label>
+            <input type="url" x-model="newFeedUrl" required placeholder="https://example.com/rss.xml" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Kategoria:</label>
+            <select x-model="newFeedCategoryId" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500">
+              <option value="">Wybierz kategorię...</option>
+              <template x-for="cat in categories" :key="cat.id">
+                <option :value="cat.id" x-text="cat.name"></option>
+              </template>
+            </select>
+          </div>
+          <div class="md:col-span-4 flex justify-end">
+            <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-semibold transition shadow shadow-indigo-600/30">
+              Zapisz Nowy Feed
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Sekcja Analityki Efektywności Źródeł (BL-07) -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 space-y-4 shadow-lg">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span>📊 Analityka Efektywności Źródeł (Source Efficiency)</span>
+              <span class="text-[10px] bg-indigo-500/20 text-indigo-300 font-mono px-2 py-0.5 rounded border border-indigo-500/30">BL-07</span>
+            </h3>
+            <p class="text-xs text-slate-400">Ocena konwersji zebranych artykułów pod kątem redukcji szumu i kosztów tokenów</p>
+          </div>
+          <button @click="loadAnalytics()" :disabled="loadingAnalytics" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded text-xs font-semibold flex items-center space-x-1.5 transition">
+            <span :class="loadingAnalytics ? 'animate-spin inline-block' : ''">🔄</span>
+            <span x-text="loadingAnalytics ? 'Przeliczanie...' : 'Odśwież Statystyki'"></span>
+          </button>
+        </div>
+
+        <!-- KPI Karty Analityczne -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="bg-slate-900/80 border border-slate-700/80 rounded-lg p-3">
+            <div class="text-[11px] text-slate-400 font-medium">Średnia Akceptacja (Wydajność Puli)</div>
+            <div class="text-xl font-bold text-indigo-400 mt-1 flex items-baseline space-x-1.5">
+              <span x-text="(analytics.summary?.global_acceptance_rate || 0) + '%'">0%</span>
+              <span class="text-xs text-slate-500 font-normal" x-text="'(' + (analytics.summary?.total_approved || 0) + ' / ' + ((analytics.summary?.total_approved || 0) + (analytics.summary?.total_rejected || 0)) + ')'"></span>
+            </div>
+            <div class="text-[10px] text-slate-500 mt-0.5">Stosunek zaakceptowanych do ocenionych</div>
+          </div>
+          <div class="bg-slate-900/80 border border-emerald-500/30 rounded-lg p-3">
+            <div class="text-[11px] text-emerald-400 font-medium">🌟 Lider Merytoryczny</div>
+            <div class="text-base font-bold text-white mt-1 truncate" x-text="analytics.summary?.top_leader?.feed_name || 'Brak'">-</div>
+            <div class="text-[10px] text-emerald-300/80 mt-0.5" x-text="analytics.summary?.top_leader ? (analytics.summary.top_leader.rate + '% akceptacji • śr. ' + analytics.summary.top_leader.score + '/10') : ''"></div>
+          </div>
+          <div class="bg-slate-900/80 border border-rose-500/30 rounded-lg p-3">
+            <div class="text-[11px] text-rose-400 font-medium">⚠️ Najwyższy Szum Informacyjny</div>
+            <div class="text-base font-bold text-white mt-1 truncate" x-text="analytics.summary?.top_noisy?.feed_name || 'Brak'">-</div>
+            <div class="text-[10px] text-rose-300/80 mt-0.5" x-text="analytics.summary?.top_noisy ? (analytics.summary.top_noisy.rate + '% akceptacji • ' + analytics.summary.top_noisy.rejected + ' odrzuconych') : ''"></div>
+          </div>
+        </div>
+
+        <!-- Tabela Efektywności Źródeł -->
+        <div class="overflow-x-auto border border-slate-700/60 rounded-lg">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-900 text-slate-400 border-b border-slate-700">
+              <tr>
+                <th class="px-4 py-2.5">Źródło RSS</th>
+                <th class="px-3 py-2.5 text-center">Zebrane</th>
+                <th class="px-3 py-2.5 text-center">Zatwierdzone / Odrzucone</th>
+                <th class="px-4 py-2.5">Wskaźnik Akceptacji</th>
+                <th class="px-3 py-2.5 text-center">Śr. Ocena AI</th>
+                <th class="px-4 py-2.5 text-center">Ocena Rentowności</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-700/50 bg-slate-900/40">
+              <template x-for="s in (analytics.sources || [])" :key="s.id">
+                <tr class="hover:bg-slate-800/50 transition">
+                  <td class="px-4 py-2.5">
+                    <div class="font-bold text-slate-200" x-text="s.feed_name"></div>
+                    <div class="text-[10px] text-slate-500 truncate max-w-xs" x-text="s.category_name"></div>
+                  </td>
+                  <td class="px-3 py-2.5 text-center font-mono font-bold text-slate-300" x-text="s.total_collected"></td>
+                  <td class="px-3 py-2.5 text-center whitespace-nowrap">
+                    <span class="text-emerald-400 font-semibold" x-text="s.approved_count"></span>
+                    <span class="text-slate-500"> / </span>
+                    <span class="text-rose-400 font-semibold" x-text="s.rejected_count"></span>
+                  </td>
+                  <td class="px-4 py-2.5">
+                    <div class="w-full flex items-center space-x-2">
+                      <div class="flex-1 bg-slate-700 h-2 rounded-full overflow-hidden">
+                        <div class="h-full rounded-full transition-all duration-500"
+                             :class="s.acceptance_rate >= 50 ? 'bg-emerald-500' : (s.acceptance_rate >= 20 ? 'bg-amber-500' : 'bg-rose-500')"
+                             :style="'width: ' + s.acceptance_rate + '%'"></div>
+                      </div>
+                      <span class="font-mono text-[11px] font-bold w-9 text-right"
+                            :class="s.acceptance_rate >= 50 ? 'text-emerald-400' : (s.acceptance_rate >= 20 ? 'text-amber-400' : 'text-rose-400')"
+                            x-text="s.acceptance_rate + '%'"></span>
+                    </div>
+                  </td>
+                  <td class="px-3 py-2.5 text-center">
+                    <span class="font-bold font-mono px-1.5 py-0.5 rounded text-[11px]"
+                          :class="s.avg_score >= 6.5 ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : (s.avg_score >= 4.5 ? 'bg-slate-700 text-slate-300' : 'bg-rose-500/10 text-rose-300')"
+                          x-text="s.avg_score > 0 ? (s.avg_score + '/10') : '-'"></span>
+                  </td>
+                  <td class="px-4 py-2.5 text-center whitespace-nowrap">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                          :class="{
+                            'bg-emerald-500/20 text-emerald-300 border-emerald-500/30': s.badge_color === 'emerald',
+                            'bg-amber-500/20 text-amber-300 border-amber-500/30': s.badge_color === 'amber',
+                            'bg-rose-500/20 text-rose-300 border-rose-500/30': s.badge_color === 'rose',
+                            'bg-slate-700 text-slate-400 border-slate-600': s.badge_color === 'slate'
+                          }"
+                          x-text="s.rating_label"></span>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tabela Aktywnych Feedów -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl overflow-hidden shadow-lg">
+        <div class="px-6 py-4 border-b border-slate-700 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-white">Monitorowane Kanały RSS (<span x-text="feeds.length">0</span>)</h3>
+            <span class="text-xs text-slate-400">Zarządzaj aktywnością oraz weryfikuj stan techniczny i czas odpowiedzi</span>
+          </div>
+          <button @click="testAllFeeds()" :disabled="isTestingFeeds" 
+                  class="px-3 py-1.5 bg-cyan-600/20 hover:bg-cyan-600/40 border border-cyan-500/40 text-cyan-300 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition disabled:opacity-50">
+            <span :class="isTestingFeeds ? 'animate-spin inline-block' : ''">🩺</span>
+            <span x-text="isTestingFeeds ? 'Testowanie źródeł...' : 'Sprawdź Dostępność Wszystkich (Healthcheck)'"></span>
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-900/50 text-slate-400 border-b border-slate-700">
+              <tr>
+                <th class="px-5 py-3">Nazwa Feeda</th>
+                <th class="px-4 py-3">Kategoria</th>
+                <th class="px-5 py-3">Adres URL</th>
+                <th class="px-4 py-3 text-center">Aktywność</th>
+                <th class="px-5 py-3 text-center">Kondycja / Status</th>
+                <th class="px-5 py-3 text-right">Akcje</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-700/60">
+              <template x-if="feeds.length === 0">
+                <tr><td colspan="6" class="px-6 py-8 text-center text-slate-500">Ładowanie feedów...</td></tr>
+              </template>
+              <template x-for="f in feeds" :key="f.id">
+                <tr class="hover:bg-slate-700/30 transition">
+                  <td class="px-5 py-3.5 font-bold text-slate-200" x-text="f.feed_name"></td>
+                  <td class="px-4 py-3.5 text-indigo-300" x-text="f.category_name || 'Brak'"></td>
+                  <td class="px-5 py-3.5 font-mono text-[11px] text-slate-400 truncate max-w-xs" :title="f.feed_url" x-text="f.feed_url"></td>
+                  <td class="px-4 py-3.5 text-center">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold inline-block"
+                          :class="f.is_active ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-slate-700 text-slate-400 border border-slate-600'"
+                          x-text="f.is_active ? 'Aktywny' : 'Wstrzymany'"></span>
+                  </td>
+                  <td class="px-5 py-3.5 text-center">
+                    <div class="flex flex-col items-center space-y-0.5">
+                      <template x-if="f.http_status === 200 && !f.last_error">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center space-x-1">
+                          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                          <span x-text="'200 OK (' + f.response_time_ms + 'ms)'"></span>
+                        </span>
+                      </template>
+                      <template x-if="f.http_status && f.http_status !== 200">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 flex items-center space-x-1"
+                              :title="f.last_error || ''">
+                          <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                          <span x-text="'HTTP ' + f.http_status + ' (' + (f.response_time_ms || 0) + 'ms)'"></span>
+                        </span>
+                      </template>
+                      <template x-if="!f.http_status && f.last_error">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                              :title="f.last_error" x-text="f.last_error.length > 22 ? f.last_error.slice(0, 20) + '...' : f.last_error"></span>
+                      </template>
+                      <template x-if="!f.http_status && !f.last_error">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-700/60 text-slate-400 border border-slate-600">Nie testowano</span>
+                      </template>
+                      <template x-if="f.last_fetched_at">
+                        <span class="text-[9px] text-slate-500" x-text="formatDateShort(f.last_fetched_at)"></span>
+                      </template>
+                    </div>
+                  </td>
+                  <td class="px-5 py-3.5 text-right space-x-1.5 whitespace-nowrap">
+                    <button @click="testSingleFeed(f.id)" :disabled="testingFeedId === f.id" 
+                            class="px-2.5 py-1 bg-slate-700 hover:bg-cyan-700 text-cyan-200 hover:text-white rounded text-[11px] font-medium transition"
+                            title="Sprawdź łączność i czas odpowiedzi">
+                      <span :class="testingFeedId === f.id ? 'animate-spin inline-block' : ''">🩺</span>
+                      <span x-text="testingFeedId === f.id ? '...' : 'Test'"></span>
+                    </button>
+                    <button @click="toggleFeed(f.id)" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded text-[11px] font-medium transition"
+                            x-text="f.is_active ? 'Wstrzymaj' : 'Włącz'"></button>
+                    <button @click="deleteFeed(f.id, f.feed_name)" class="px-2.5 py-1 bg-slate-700 hover:bg-rose-600 text-slate-300 hover:text-white rounded text-[11px] font-medium transition">
+                      Usuń
+                    </button>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Sekcja Kategorii i Zainteresowań (Taxonomy) -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 space-y-4 shadow-lg">
+        <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white">Taksonomia i Priorytety AI (Interests)</h3>
+            <p class="text-xs text-slate-400">Słowa kluczowe wstrzykiwane bezpośrednio do promptu lokalnego modelu Qwen 2.5</p>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <template x-for="cat in categories" :key="cat.id">
+            <div class="bg-slate-900 border border-slate-700 rounded-xl p-4 space-y-2">
+              <div class="flex items-center justify-between">
+                <h4 class="font-bold text-white text-sm" x-text="cat.name"></h4>
+                <button @click="saveCategory(cat)" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs font-semibold transition">
+                  💾 Zapisz
+                </button>
+              </div>
+              <textarea x-model="cat.interests" rows="3" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono"></textarea>
+            </div>
+          </template>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- ========================================== -->
+  <!-- ALPINE.JS COMPONENT LOGIC -->
+  <!-- ========================================== -->
+  <script>
+    document.addEventListener('alpine:init', () => {
+      Alpine.data('newsletterApp', () => ({
+        activeTab: 'curation',
+        stats: { total: 0, collected: 0, approved: 0, active_feeds: 0, active_subscribers: 0, total_subscribers: 0 },
+        readiness: {},
+        
+        // Curation & Articles
+        articles: [],
+        filteredArticles: [],
+        loadingArticles: true,
+        statusFilter: 'APPROVED',
+        searchQuery: '',
+        selectedFeed: '',
+        selectedCategory: '',
+        selectedDatePreset: '',
+        selectedMinScore: '8',
+        filterOptions: { feeds: [], categories: [] },
+        selectedArticleIds: [],
+        isBulkUpdating: false,
+        currentPage: 1,
+        pageSize: 50,
+        totalArticles: 0,
+        totalPages: 1,
+
+        // Preview & Editorial Note (BL-04)
+        previewHtml: '',
+        previewLoading: false,
+        editorialNote: '',
+
+        // Editions Archive (BL-03)
+        editions: [],
+        loadingEditions: false,
+        activeEditionModal: null,
+        modalLoading: false,
+
+        // Sources, Taxonomy & Subscribers
+        feeds: [],
+        categories: [],
+        subscribers: [],
+        newSubEmail: '',
+        newSubName: '',
+        newFeedName: '',
+        newFeedUrl: '',
+        newFeedCategoryId: '',
+        isTestingFeeds: false,
+        testingFeedId: null,
+
+        // Source Efficiency Analytics (BL-07)
+        analytics: { summary: {}, sources: [] },
+        loadingAnalytics: false,
+
+        // Loading states
+        ingestLoading: false,
+        dispatching: false,
+
+        async init() {
+          await this.loadAll();
+        },
+
+        async loadAll() {
+          await Promise.all([
+            this.loadStats(),
+            this.loadReadiness(),
+            this.loadFilterOptions(),
+            this.loadArticles(),
+            this.loadFeeds(),
+            this.loadCategories(),
+            this.loadSubscribers(),
+            this.loadEditions(),
+            this.loadAnalytics()
+          ]);
+        },
+
+        async loadStats() {
+          try {
+            const res = await fetch('/api/proc_002_ai_newsletter/stats');
+            if (res.ok) {
+              this.stats = await res.json();
+            }
+          } catch (e) {
+            console.error('Błąd stats:', e);
+          }
+        },
+
+        async loadReadiness() {
+          try {
+            const res = await fetch('/api/proc_002_ai_newsletter/readiness');
+            if (res.ok) {
+              this.readiness = await res.json();
+            }
+          } catch (e) {
+            console.error('Błąd readiness:', e);
+          }
+        },
+
+        async loadFilterOptions() {
+          try {
+            const res = await fetch('/api/proc_002_ai_newsletter/filter-options');
+            if (res.ok) {
+              this.filterOptions = await res.json();
+            }
+          } catch (e) {
+            console.error('Błąd filter-options:', e);
+          }
+        },
+
+        async loadArticles() {
+          this.loadingArticles = true;
+          try {
+            const params = new URLSearchParams();
+            if (this.statusFilter && this.statusFilter !== 'ALL') {
+              params.append('status', this.statusFilter);
+            }
+            if (this.selectedMinScore) {
+              params.append('min_score', this.selectedMinScore);
+            }
+            if (this.selectedFeed) {
+              params.append('feed', this.selectedFeed);
+            }
+            if (this.selectedCategory) {
+              params.append('category', this.selectedCategory);
+            }
+            if (this.selectedDatePreset) {
+              params.append('date_preset', this.selectedDatePreset);
+            }
+            if (this.searchQuery && this.searchQuery.trim()) {
+              params.append('search', this.searchQuery.trim());
+            }
+            params.append('page', this.currentPage.toString());
+            params.append('limit', this.pageSize.toString());
+
+            const res = await fetch(`/api/proc_002_ai_newsletter/articles?${params.toString()}`);
+            if (res.ok) {
+              const data = await res.json();
+              if (Array.isArray(data)) {
+                this.articles = data;
+                this.filteredArticles = data;
+                this.totalArticles = data.length;
+                this.totalPages = 1;
+              } else {
+                this.articles = data.items || [];
+                this.filteredArticles = data.items || [];
+                this.totalArticles = data.total || 0;
+                this.totalPages = data.total_pages || 1;
+                this.currentPage = data.page || 1;
+              }
+            }
+          } catch (e) {
+            console.error('Błąd loadArticles:', e);
+          } finally {
+            this.loadingArticles = false;
+          }
+        },
+
+        applyFilters() {
+          this.currentPage = 1;
+          this.loadArticles();
+        },
+
+        resetFilters() {
+          this.searchQuery = '';
+          this.selectedFeed = '';
+          this.selectedCategory = '';
+          this.selectedDatePreset = '';
+          this.selectedMinScore = '8';
+          this.currentPage = 1;
+          this.loadArticles();
+        },
+
+        goToPage(p) {
+          if (p < 1 || p > this.totalPages || p === this.currentPage) return;
+          this.currentPage = p;
+          this.loadArticles();
+        },
+
+        changePageSize(newSize) {
+          this.pageSize = parseInt(newSize);
+          this.currentPage = 1;
+          this.loadArticles();
+        },
+
+        getPageNumbers() {
+          const current = this.currentPage;
+          const total = this.totalPages;
+          if (total <= 7) {
+            return Array.from({ length: total }, (_, i) => i + 1);
+          }
+          const pages = [];
+          pages.push(1);
+          if (current > 3) pages.push('...');
+          const start = Math.max(2, current - 1);
+          const end = Math.min(total - 1, current + 1);
+          for (let i = start; i <= end; i++) {
+            pages.push(i);
+          }
+          if (current < total - 2) pages.push('...');
+          pages.push(total);
+          return pages;
+        },
+
+        async updateStatus(id, newStatus) {
+          try {
+            const res = await fetch(`/api/proc_002_ai_newsletter/articles/${id}/status`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ status: newStatus })
+            });
+            if (res.ok) {
+              SharedKit.showToast(`Zmieniono status artykułu #${id} na ${newStatus}`, 'success', 1800);
+              // Zaktualizuj lokalnie
+              const art = this.articles.find(a => a.id === id);
+              if (art) art.status = newStatus;
+              this.applyFilters();
+              this.loadStats();
+              this.loadReadiness();
+            } else {
+              SharedKit.showToast('Błąd aktualizacji statusu', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          }
+        },
+
+        // Akcje masowe (BL-05)
+        isAllSelected() {
+          if (!this.filteredArticles || this.filteredArticles.length === 0) return false;
+          return this.filteredArticles.every(a => this.selectedArticleIds.includes(a.id));
+        },
+
+        toggleSelectAll() {
+          if (this.isAllSelected()) {
+            const filteredIds = new Set(this.filteredArticles.map(a => a.id));
+            this.selectedArticleIds = this.selectedArticleIds.filter(id => !filteredIds.has(id));
+          } else {
+            const newIds = new Set([...this.selectedArticleIds, ...this.filteredArticles.map(a => a.id)]);
+            this.selectedArticleIds = Array.from(newIds);
+          }
+        },
+
+        async bulkUpdateStatus(newStatus) {
+          if (!this.selectedArticleIds || this.selectedArticleIds.length === 0) return;
+          const count = this.selectedArticleIds.length;
+          this.isBulkUpdating = true;
+          try {
+            const res = await fetch('/api/proc_002_ai_newsletter/articles/bulk-status', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ids: this.selectedArticleIds, status: newStatus })
+            });
+            if (res.ok) {
+              const data = await res.json();
+              SharedKit.showToast(`Zaktualizowano ${data.updated_count} artykułów na ${newStatus}!`, 'success', 2000);
+              this.selectedArticleIds = [];
+              await Promise.all([
+                this.loadArticles(),
+                this.loadStats(),
+                this.loadReadiness(),
+                this.loadAnalytics()
+              ]);
+            } else {
+              SharedKit.showToast('Błąd masowej aktualizacji artykułów', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.isBulkUpdating = false;
+          }
+        },
+
+        async renderPreview() {
+          this.previewLoading = true;
+          try {
+            const params = new URLSearchParams();
+            if (this.editorialNote) {
+              params.append('editorial_note', this.editorialNote.trim());
+            }
+            const res = await fetch(`/api/proc_002_ai_newsletter/preview?${params.toString()}`);
+            if (res.ok) {
+              const data = await res.json();
+              this.previewHtml = data.html || '<p>Brak wygenerowanego HTML</p>';
+            } else {
+              this.previewHtml = '<div style="padding: 30px; font-family: sans-serif; color: #e11d48;"><h3>Błąd pobierania podglądu</h3></div>';
+            }
+          } catch (e) {
+            this.previewHtml = `<div style="padding: 30px; font-family: sans-serif; color: #e11d48;"><h3>Błąd: ${e.message}</h3></div>`;
+          } finally {
+            this.previewLoading = false;
+          }
+        },
+
+        async triggerIngest() {
+          this.ingestLoading = true;
+          try {
+            const res = await fetch('/api/proc_002_ai_newsletter/actions/ingest', { method: 'POST' });
+            if (res.ok) {
+              SharedKit.showToast('Uruchomiono zbieranie dzienne w n8n!', 'success', 3000);
+              setTimeout(() => this.loadAll(), 4000);
+            } else {
+              SharedKit.showToast('Błąd wyzwalania zbierania w n8n', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.ingestLoading = false;
+          }
+        },
+
+        async dispatchNewsletter(testMode) {
+          if (!testMode && !confirm('Czy na pewno chcesz wysłać oficjalne wydanie newslettera do wszystkich subskrybentów BCC?')) {
+            return;
+          }
+          this.dispatching = true;
+          try {
+            const payload = { test_mode: testMode };
+            if (this.editorialNote) {
+              payload.editorial_note = this.editorialNote.trim();
+            }
+            const res = await fetch('/api/proc_002_ai_newsletter/actions/dispatch', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            if (res.ok) {
+              const msg = testMode ? 'Wysłano testowy newsletter do Redaktora!' : 'Wydanie newslettera zostało pomyślnie wysłane do subskrybentów!';
+              SharedKit.showToast(msg, 'success', 4000);
+              setTimeout(() => this.loadAll(), 3000);
+            } else {
+              SharedKit.showToast('Błąd wysyłki newslettera', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.dispatching = false;
+          }
+        },
+
+        // Feeds & Categories & Subscribers
+        async loadFeeds() {
+          try {
+            const res = await fetch('/api/proc_002_ai_newsletter/feeds');
+            if (res.ok) this.feeds = await res.json();
+          } catch (e) {
+            console.error('Błąd loadFeeds:', e);
+          }
+        },
+
+        async loadCategories() {
+          try {
+            const res = await fetch('/api/proc_002_ai_newsletter/categories');
+            if (res.ok) this.categories = await res.json();
+          } catch (e) {
+            console.error('Błąd loadCategories:', e);
+          }
+        },
+
+        async loadSubscribers() {
+          try {
+            const res = await fetch('/api/proc_002_ai_newsletter/subscribers');
+            if (res.ok) this.subscribers = await res.json();
+          } catch (e) {
+            console.error('Błąd loadSubscribers:', e);
+          }
+        },
+
+        async addSubscriber() {
+          if (!this.newSubEmail) return;
+          try {
+            const res = await fetch('/api/proc_002_ai_newsletter/subscribers', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: this.newSubEmail, name: this.newSubName })
+            });
+            if (res.ok) {
+              SharedKit.showToast('Dodano subskrybenta!', 'success');
+              this.newSubEmail = '';
+              this.newSubName = '';
+              await this.loadSubscribers();
+              await this.loadStats();
+            } else {
+              SharedKit.showToast('Błąd dodawania subskrybenta', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          }
+        },
+
+        async toggleSubscriber(id) {
+          try {
+            const res = await fetch(`/api/proc_002_ai_newsletter/subscribers/${id}/toggle`, { method: 'POST' });
+            if (res.ok) {
+              SharedKit.showToast('Zmieniono status odbiorcy', 'info', 1500);
+              await this.loadSubscribers();
+              await this.loadStats();
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          }
+        },
+
+        async deleteSubscriber(id, email) {
+          if (!confirm(`Czy na pewno usunąć subskrybenta ${email}?`)) return;
+          try {
+            const res = await fetch(`/api/proc_002_ai_newsletter/subscribers/${id}/delete`, { method: 'POST' });
+            if (res.ok) {
+              SharedKit.showToast('Usunięto subskrybenta', 'success');
+              await this.loadSubscribers();
+              await this.loadStats();
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          }
+        },
+
+        async addFeed() {
+          if (!this.newFeedUrl || !this.newFeedName || !this.newFeedCategoryId) return;
+          try {
+            const res = await fetch('/api/proc_002_ai_newsletter/feeds', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                feed_name: this.newFeedName,
+                feed_url: this.newFeedUrl,
+                category_id: parseInt(this.newFeedCategoryId)
+              })
+            });
+            if (res.ok) {
+              SharedKit.showToast('Dodano nowy kanał RSS!', 'success');
+              this.newFeedName = '';
+              this.newFeedUrl = '';
+              this.newFeedCategoryId = '';
+              await this.loadFeeds();
+              await this.loadStats();
+              await this.loadAnalytics();
+            } else {
+              SharedKit.showToast('Błąd zapisu feeda', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          }
+        },
+
+        async toggleFeed(id) {
+          try {
+            const res = await fetch(`/api/proc_002_ai_newsletter/feeds/${id}/toggle`, { method: 'POST' });
+            if (res.ok) {
+              SharedKit.showToast('Zmieniono status feeda', 'info', 1500);
+              await this.loadFeeds();
+              await this.loadStats();
+              await this.loadAnalytics();
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          }
+        },
+
+        async deleteFeed(id, name) {
+          if (!confirm(`Czy na pewno usunąć kanał RSS "${name}"?`)) return;
+          try {
+            const res = await fetch(`/api/proc_002_ai_newsletter/feeds/${id}/delete`, { method: 'POST' });
+            if (res.ok) {
+              SharedKit.showToast('Usunięto kanał RSS', 'success');
+              await this.loadFeeds();
+              await this.loadStats();
+              await this.loadAnalytics();
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          }
+        },
+
+        async testAllFeeds() {
+          this.isTestingFeeds = true;
+          SharedKit.showToast('Rozpoczęto diagnostykę wszystkich kanałów RSS...', 'info', 2000);
+          try {
+            const res = await fetch('/api/proc_002_ai_newsletter/feeds/test-all', { method: 'POST' });
+            if (res.ok) {
+              const data = await res.json();
+              SharedKit.showToast(`Zakończono healthcheck: ${data.healthy}/${data.total} dostępnych!`, data.unhealthy > 0 ? 'warning' : 'success');
+              await this.loadFeeds();
+            } else {
+              SharedKit.showToast('Błąd podczas diagnostyki feedów', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.isTestingFeeds = false;
+          }
+        },
+
+        async testSingleFeed(id) {
+          this.testingFeedId = id;
+          try {
+            const res = await fetch(`/api/proc_002_ai_newsletter/feeds/${id}/test`, { method: 'POST' });
+            if (res.ok) {
+              const data = await res.json();
+              const check = data.check;
+              if (check.httpStatus === 200 && check.isXml) {
+                SharedKit.showToast(`OK (${check.responseTimeMs}ms, ${check.itemCount} pozycji)`, 'success');
+              } else {
+                SharedKit.showToast(`Błąd: ${check.lastError || 'HTTP ' + check.httpStatus}`, 'error');
+              }
+              await this.loadFeeds();
+            } else {
+              SharedKit.showToast('Błąd testu feeda', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.testingFeedId = null;
+          }
+        },
+
+        formatDateShort(iso) {
+          if (!iso) return '';
+          const d = new Date(iso);
+          return `${d.getDate().toString().padStart(2, '0')}.${(d.getMonth() + 1).toString().padStart(2, '0')} ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+        },
+
+        // Source Efficiency Analytics (BL-07)
+        async loadAnalytics() {
+          this.loadingAnalytics = true;
+          try {
+            const res = await fetch('/api/proc_002_ai_newsletter/analytics/sources');
+            if (res.ok) {
+              this.analytics = await res.json();
+            }
+          } catch (e) {
+            console.error('Błąd loadAnalytics:', e);
+          } finally {
+            this.loadingAnalytics = false;
+          }
+        },
+
+        async saveCategory(cat) {
+          try {
+            const res = await fetch(`/api/proc_002_ai_newsletter/categories/${cat.id}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ interests: cat.interests })
+            });
+            if (res.ok) {
+              SharedKit.showToast(`Zapisano zainteresowania dla kategorii ${cat.name}`, 'success');
+            } else {
+              SharedKit.showToast('Błąd zapisu kategorii', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          }
+        },
+
+        // Editions Archive (BL-03)
+        async loadEditions() {
+          this.loadingEditions = true;
+          try {
+            const res = await fetch('/api/proc_002_ai_newsletter/editions');
+            if (res.ok) {
+              this.editions = await res.json();
+            }
+          } catch (e) {
+            console.error('Błąd loadEditions:', e);
+          } finally {
+            this.loadingEditions = false;
+          }
+        },
+
+        async openEditionModal(id) {
+          this.modalLoading = true;
+          this.activeEditionModal = { id, subject: 'Ładowanie...', html_body: '' };
+          try {
+            const res = await fetch(`/api/proc_002_ai_newsletter/editions/${id}`);
+            if (res.ok) {
+              this.activeEditionModal = await res.json();
+            } else {
+              SharedKit.showToast('Nie udało się pobrać treści wydania', 'error');
+              this.activeEditionModal = null;
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+            this.activeEditionModal = null;
+          } finally {
+            this.modalLoading = false;
+          }
+        },
+
+        closeEditionModal() {
+          this.activeEditionModal = null;
+        },
+
+        // Helpery formatowania
+        formatDate(dateStr) {
+          if (!dateStr) return '';
+          try {
+            const d = new Date(dateStr);
+            if (isNaN(d.getTime())) return String(dateStr);
+            return d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'numeric', year: 'numeric' });
+          } catch (e) {
+            return String(dateStr);
+          }
+        },
+
+        cleanSummary(text) {
+          if (!text) return '';
+          return text
+            .replace(/<link\b[^>]*>/gi, '')
+            .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+            .replace(/\{\{[^}]*\}\}/gi, '')
+            .replace(/<[^>]+>/g, '')
+            .trim();
+        }
+      }));
+    });
+  </script>
+</body>
+</html>

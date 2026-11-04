@@ -1,0 +1,2357 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Deals Radar - Panel Operatorski</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8' }
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="/css/shared-styles.css">
+  <script src="/js/shared-kit.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans selection:bg-blue-600 selection:text-white" x-data="dealsApp" x-init="init()">
+
+  <!-- ========================================================================= -->
+  <!-- PASEK NAWIGACYJNY (HEADER)                                                -->
+  <!-- ========================================================================= -->
+  <header class="bg-slate-800/90 backdrop-blur border-b border-slate-700 sticky top-0 z-30 px-6 py-3.5 flex items-center justify-between">
+    <div class="flex items-center space-x-3">
+      <a href="/" class="px-2.5 py-1.5 bg-slate-900/80 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold flex items-center space-x-1 transition border border-slate-700 mr-1" title="Powrót do Huba">
+        <span>← Hub</span>
+      </a>
+      <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center font-bold text-xl shadow-lg shadow-blue-500/30">
+        🎯
+      </div>
+      <div>
+        <h1 class="text-lg font-bold tracking-tight text-white flex items-center space-x-2">
+          <span>Deals Radar Dashboard</span>
+          <span class="text-xs bg-blue-500/20 text-blue-300 font-mono font-medium px-2 py-0.5 rounded-full border border-blue-500/30">v2.0.0 Alpine</span>
+        </h1>
+        <p class="text-xs text-slate-400">Proces <span class="font-mono text-blue-400">proc_001_deals_radar</span> • PostgreSQL • LM Studio (Qwen 2.5) • n8n</p>
+      </div>
+    </div>
+
+    <!-- Przyciski akcji natychmiastowych w n8n -->
+    <div class="flex items-center space-x-2.5">
+      <button @click="triggerIngest()" :disabled="actionLoading.ingest" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition shadow shadow-emerald-600/30" title="Uruchom natychmiastową ingestię feedów RSS (Pepper, MyDealz, HotUKDeals, Reddit)">
+        <span x-show="!actionLoading.ingest">⚡ Ingestia RSS (A)</span>
+        <span x-show="actionLoading.ingest" class="animate-pulse">⏳ Pobieranie...</span>
+      </button>
+
+      <button @click="triggerDrainQueue()" :disabled="actionLoading.drain" class="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition shadow shadow-purple-600/30" title="Rozładuj do 100 oczekujących ofert w pętli Workflow D">
+        <span x-show="!actionLoading.drain">🌊 Rozładuj (D)</span>
+        <span x-show="actionLoading.drain" class="animate-pulse">⏳ Czyszczenie...</span>
+      </button>
+
+      <button @click="triggerBatchEval()" :disabled="actionLoading.evalBatch" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition shadow shadow-blue-600/30" title="Uruchom n8n Workflow B dla oczekujących ofert (Queue Drain Loop)">
+        <span x-show="!actionLoading.evalBatch">🧠 Oceń w n8n (B)</span>
+        <span x-show="actionLoading.evalBatch" class="animate-pulse">⏳ Inferencja...</span>
+      </button>
+
+      <button @click="triggerRouter()" :disabled="actionLoading.route" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition shadow shadow-indigo-600/30" title="Skieruj ocenione okazje do Routera Powiadomień (Workflow C)">
+        <span x-show="!actionLoading.route">🚀 Router (C)</span>
+        <span x-show="actionLoading.route" class="animate-pulse">⏳ Routing...</span>
+      </button>
+
+      <button @click="loadAll()" class="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-200 transition" title="Odśwież wszystko">
+        🔄
+      </button>
+    </div>
+  </header>
+
+  <!-- ========================================================================= -->
+  <!-- PASEK ZAKŁADEK I SZYBKICH KPI                                             -->
+  <!-- ========================================================================= -->
+  <div class="bg-slate-800 border-b border-slate-700 px-6 py-2.5 flex flex-wrap items-center justify-between gap-y-2">
+    <!-- Zakładki nawigacyjne -->
+    <div class="flex space-x-2">
+      <button @click="activeTab = 'stream'" :class="activeTab === 'stream' ? 'bg-blue-600 text-white shadow shadow-blue-600/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-300'" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5">
+        <span>📋 Strumień Okazji</span>
+        <span class="text-[10px] bg-slate-900/60 px-1.5 py-0.5 rounded font-mono" x-text="stats.total || 0">0</span>
+      </button>
+      <button @click="activeTab = 'alerts'; loadAlertsOnly()" :class="activeTab === 'alerts' ? 'bg-blue-600 text-white shadow shadow-blue-600/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-300'" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5">
+        <span>⚡ Alerty Telegram & Błędy Cenowe</span>
+        <span class="text-[10px] bg-sky-500/20 text-sky-300 px-1.5 py-0.5 rounded font-mono" x-text="stats.telegram_notified || 0">0</span>
+      </button>
+      <button @click="activeTab = 'pipeline'; loadQueueStats(); loadHealthMatrix(); loadPipelineActivity()" :class="activeTab === 'pipeline' ? 'bg-blue-600 text-white shadow shadow-blue-600/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-300'" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5">
+        <span>🛠️ Stan Kolejki & Pipeline n8n</span>
+        <span class="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded font-mono" x-text="stats.new || 0">0</span>
+      </button>
+      <button @click="activeTab = 'settings'; loadTelegramSettings(); loadCategories(); loadFeeds()" :class="activeTab === 'settings' ? 'bg-blue-600 text-white shadow shadow-blue-600/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-300'" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">
+        <span>⚙️ Reguły Alertów & Ustawienia</span>
+      </button>
+    </div>
+
+    <!-- Szybkie KPI po prawej -->
+    <div class="flex items-center space-x-4 text-xs font-mono">
+      <span class="text-slate-400">Oczekujące: <strong class="text-amber-400" x-text="stats.new || 0">0</strong></span>
+      <span class="text-slate-400">Ocenione: <strong class="text-blue-400" x-text="stats.evaluated || 0">0</strong></span>
+      <span class="text-slate-400">Telegram: <strong class="text-sky-400" x-text="stats.telegram_notified || 0">0</strong></span>
+      <span class="text-slate-400" x-show="stats.eval_errors > 0">Błędy AI: <strong class="text-rose-400" x-text="stats.eval_errors || 0">0</strong></span>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- GŁÓWNA ZAWARTOŚĆ ZAKŁADEK                                                 -->
+  <!-- ========================================================================= -->
+  <main class="flex-1 p-6 max-w-7xl w-full mx-auto space-y-6">
+
+    <!-- ======================================================================= -->
+    <!-- ZAKŁADKA 1: STRUMIEŃ OKAZJI (GŁÓWNY WIDOK)                              -->
+    <!-- ======================================================================= -->
+    <div x-show="activeTab === 'stream'" class="space-y-6">
+      
+      <!-- Kafelki szybkiego filtrowania (KPI Cards) -->
+      <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between cursor-pointer hover:border-slate-500 transition"
+             :class="filters.status === '' ? 'ring-2 ring-blue-500 bg-slate-800/80' : ''"
+             @click="filterByQuickStatus('')">
+          <div>
+            <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Wszystkie Okazje</p>
+            <p class="text-2xl font-bold mt-1 text-white" x-text="stats.total ?? '-'"></p>
+          </div>
+          <div class="w-10 h-10 rounded-lg bg-slate-700/50 flex items-center justify-center text-lg">📦</div>
+        </div>
+
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between cursor-pointer hover:border-amber-500 transition"
+             :class="filters.status === 'NEW' ? 'ring-2 ring-amber-500 bg-amber-950/20' : ''"
+             @click="filterByQuickStatus('NEW')">
+          <div>
+            <p class="text-xs text-amber-400 uppercase tracking-wider font-semibold">Oczekujące (NEW)</p>
+            <p class="text-2xl font-bold mt-1 text-amber-300" x-text="stats.new ?? '-'"></p>
+          </div>
+          <div class="w-10 h-10 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center text-lg">⏳</div>
+        </div>
+
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between cursor-pointer hover:border-blue-500 transition"
+             :class="filters.status === 'EVALUATED' ? 'ring-2 ring-blue-500 bg-blue-950/20' : ''"
+             @click="filterByQuickStatus('EVALUATED')">
+          <div>
+            <p class="text-xs text-blue-400 uppercase tracking-wider font-semibold">Ocenione (EVALUATED)</p>
+            <p class="text-2xl font-bold mt-1 text-blue-300" x-text="stats.evaluated ?? '-'"></p>
+          </div>
+          <div class="w-10 h-10 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center text-lg">🧠</div>
+        </div>
+
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between cursor-pointer hover:border-sky-500 transition"
+             :class="filters.status === 'NOTIFIED_TG' ? 'ring-2 ring-sky-500 bg-sky-950/20' : ''"
+             @click="filterByQuickStatus('NOTIFIED_TG')" title="Przefiltruj tylko oferty wysłane na Telegram">
+          <div>
+            <p class="text-xs text-sky-400 uppercase tracking-wider font-semibold">Wysłane na Telegram</p>
+            <div class="flex items-baseline space-x-2 mt-1">
+              <span class="text-2xl font-bold text-sky-300" x-text="stats.telegram_notified ?? '-'"></span>
+              <span class="text-xs text-slate-400 font-normal" x-text="'• ' + (stats.digest_notified || 0) + ' Digest'"></span>
+            </div>
+          </div>
+          <div class="w-10 h-10 rounded-lg bg-sky-500/10 text-sky-400 flex items-center justify-center text-lg">✈️</div>
+        </div>
+
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex items-center justify-between cursor-pointer hover:border-rose-500 transition"
+             :class="filters.status === 'EVAL_ERROR' ? 'ring-2 ring-rose-500 bg-rose-950/20' : ''"
+             @click="filterByQuickStatus('EVAL_ERROR')" title="Przefiltruj oferty z błędami analizy AI (wymagające ponownej oceny)">
+          <div>
+            <p class="text-xs text-rose-400 uppercase tracking-wider font-semibold">Błędy AI (Fallback)</p>
+            <p class="text-2xl font-bold mt-1 text-rose-300" x-text="stats.eval_errors ?? '-'"></p>
+          </div>
+          <div class="w-10 h-10 rounded-lg bg-rose-500/10 text-rose-400 flex items-center justify-center text-lg">⚠️</div>
+        </div>
+      </section>
+
+      <!-- Panel filtrów, wyszukiwarki i sortowania -->
+      <section class="bg-slate-800 border border-slate-700 rounded-xl p-4 space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          <!-- Wyszukiwarka tekstowa -->
+          <div class="col-span-1 md:col-span-2">
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Szukaj po tytule</label>
+            <input type="text" x-model="filters.search" @input.debounce.350ms="loadDeals(1)" placeholder="Wpisz frazę (np. RTX, Claude, NVMe)..."
+                   class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition">
+          </div>
+
+          <!-- Status -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Status</label>
+            <select x-model="filters.status" @change="loadDeals(1)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-blue-500 transition">
+              <option value="">Wszystkie statusy</option>
+              <option value="NEW">Oczekujące (NEW)</option>
+              <option value="EVALUATED">Ocenione (EVALUATED)</option>
+              <option value="NOTIFIED_TG">Powiadomienie Telegram</option>
+              <option value="NOTIFIED_DIGEST">Powiadomienie Digest</option>
+              <option value="IGNORED">Odrzucone (IGNORED)</option>
+              <option value="EVAL_ERROR">Błąd oceny AI (Fallback)</option>
+            </select>
+          </div>
+
+          <!-- Kategoria domenowa -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Kategoria AI</label>
+            <select x-model="filters.category" @change="loadDeals(1)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-blue-500 transition">
+              <option value="">Wszystkie kategorie</option>
+              <template x-for="cat in categories" :key="cat.id">
+                <option :value="cat.id" x-text="cat.icon + ' ' + cat.label"></option>
+              </template>
+            </select>
+          </div>
+
+          <!-- Źródło -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Źródło</label>
+            <select x-model="filters.source" @change="loadDeals(1)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-blue-500 transition">
+              <option value="">Wszystkie źródła</option>
+              <option value="pepper">Pepper.pl (Polska)</option>
+              <option value="mydealz">MyDealz (Niemcy)</option>
+              <option value="hotukdeals">HotUKDeals (UK)</option>
+              <option value="reddit">Reddit (r/buildapcsales)</option>
+            </select>
+          </div>
+
+          <!-- Zakres Czasowy -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Zakres Czasu</label>
+            <select x-model="filters.timeRange" @change="loadDeals(1)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-blue-500 transition">
+              <option value="">Cała historia</option>
+              <option value="24h">Ostatnie 24 godziny</option>
+              <option value="3d">Ostatnie 3 dni</option>
+              <option value="7d">Ostatnie 7 dni</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Drugi rząd: Progi, sortowanie i reset -->
+        <div class="flex flex-wrap items-center justify-between border-t border-slate-700/60 pt-3 gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <!-- Min Deal Score -->
+            <div class="flex items-center space-x-2 text-xs">
+              <span class="text-slate-400">Min. Score:</span>
+              <select x-model="filters.minScore" @change="loadDeals(1)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-100 focus:outline-none focus:border-blue-500 transition">
+                <option value="">Każdy</option>
+                <option value="80">>= 80 (Pilne / Okazje)</option>
+                <option value="50">>= 50 (Dobre okazje)</option>
+                <option value="30">>= 30 (Wszystkie ocenione)</option>
+              </select>
+            </div>
+
+            <!-- Sortowanie -->
+            <div class="flex items-center space-x-2 text-xs">
+              <span class="text-slate-400">Sortuj:</span>
+              <select x-model="sortOption" @change="loadDeals(1)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-100 focus:outline-none focus:border-blue-500 transition">
+                <option value="id-desc">Najnowsze (ID malejąco)</option>
+                <option value="date-desc">Data publikacji (najnowsze)</option>
+                <option value="score-desc">Punktacja Deal Score (od najwyższej)</option>
+                <option value="score-asc">Punktacja Deal Score (od najniższej)</option>
+              </select>
+            </div>
+
+            <!-- Liczba na stronę -->
+            <div class="flex items-center space-x-2 text-xs">
+              <span class="text-slate-400">Na stronę:</span>
+              <select x-model="limit" @change="loadDeals(1)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-100 focus:outline-none focus:border-blue-500 transition">
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
+            </div>
+          </div>
+
+          <button @click="resetFilters()" class="text-xs text-slate-400 hover:text-white transition flex items-center space-x-1">
+            <span>✕ Wyczyść filtry</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Belka Akcji Masowych (Bulk Action Bar) -->
+      <section x-show="selectedIds.length > 0" x-transition class="bg-blue-950/40 border border-blue-500/40 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+        <div class="flex items-center space-x-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-blue-400 animate-ping"></span>
+          <span class="text-xs font-semibold text-blue-200">
+            Zaznaczono <strong class="text-white font-mono" x-text="selectedIds.length"></strong> ofert
+          </span>
+        </div>
+
+        <div class="flex items-center space-x-2 text-xs">
+          <button @click="bulkEvaluate()" :disabled="isBulkActionRunning" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-semibold flex items-center space-x-1 transition shadow shadow-blue-600/30 disabled:opacity-50">
+            <span>🧠 Zleć Ocenę AI (Workflow B)</span>
+          </button>
+          <button @click="bulkSetStatus('IGNORED')" :disabled="isBulkActionRunning" class="px-3 py-1.5 bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-200 rounded-lg font-semibold transition border border-slate-700 disabled:opacity-50">
+            <span>🗑️ Oznacz jako IGNORED</span>
+          </button>
+          <button @click="bulkSetStatus('NEW')" :disabled="isBulkActionRunning" class="px-3 py-1.5 bg-slate-800 hover:bg-amber-900/60 text-slate-300 hover:text-amber-200 rounded-lg font-semibold transition border border-slate-700 disabled:opacity-50">
+            <span>↩ Przywróć do NEW</span>
+          </button>
+          <button @click="selectedIds = []" class="p-1.5 text-slate-400 hover:text-white rounded-lg transition" title="Odznacz wszystkie">
+            ✕
+          </button>
+        </div>
+      </section>
+
+      <!-- Tabela Danych Ofert -->
+      <section class="bg-slate-800 border border-slate-700 rounded-xl overflow-hidden shadow-xl">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-200">
+            <thead class="bg-slate-900/90 text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-700 select-none">
+              <tr>
+                <th class="py-3 px-3 w-10 text-center">
+                  <input type="checkbox" @change="toggleSelectAll($event.target.checked)" :checked="isAllSelected()" class="rounded bg-slate-900 border-slate-700 text-blue-600 focus:ring-0">
+                </th>
+                <th class="py-3 px-3 w-14">ID</th>
+                <th class="py-3 px-3 w-28">Źródło</th>
+                <th class="py-3 px-3 w-36">Data</th>
+                <th class="py-3 px-4">Tytuł Okazji & Transakcja</th>
+                <th class="py-3 px-3 w-28 text-center">Deal Score</th>
+                <th class="py-3 px-3 w-28 text-center">Status</th>
+                <th class="py-3 px-4 w-40 text-right">Akcje</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-700/60 bg-slate-800/40">
+              <!-- Stan ładowania -->
+              <template x-if="isLoading">
+                <tr>
+                  <td colspan="8" class="py-12 text-center text-slate-400">
+                    <div class="flex flex-col items-center justify-center space-y-2">
+                      <span class="text-2xl animate-spin">⚡</span>
+                      <span>Ładowanie danych z bazy PostgreSQL...</span>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+
+              <!-- Brak ofert -->
+              <template x-if="!isLoading && deals.length === 0">
+                <tr>
+                  <td colspan="8" class="py-12 text-center text-slate-500">
+                    Brak ofert spełniających wybrane kryteria filtrów.
+                  </td>
+                </tr>
+              </template>
+
+              <!-- Lista rekordów -->
+              <template x-for="d in deals" :key="d.id">
+                <tr class="hover:bg-slate-700/30 transition" :class="selectedIds.includes(d.id) ? 'bg-blue-950/25' : ''">
+                  <!-- Checkbox -->
+                  <td class="py-3 px-3 text-center">
+                    <input type="checkbox" :checked="selectedIds.includes(d.id)" @change="toggleItemSelect(d.id, $event.target.checked)" class="rounded bg-slate-900 border-slate-700 text-blue-600 focus:ring-0">
+                  </td>
+
+                  <!-- ID -->
+                  <td class="py-3 px-3 font-mono text-slate-400" x-text="'#' + d.id"></td>
+
+                  <!-- Źródło -->
+                  <td class="py-3 px-3">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border" :class="getSourceBadgeClass(d.source)" x-text="getSourceName(d.source)"></span>
+                  </td>
+
+                  <!-- Data utworzenia -->
+                  <td class="py-3 px-3 whitespace-nowrap text-slate-400 font-mono text-[11px]" x-text="formatDate(d.created_at)"></td>
+
+                  <!-- Tytuł, kategoria i dane cenowe -->
+                  <td class="py-3 px-4">
+                    <div class="space-y-1">
+                      <div class="flex items-center space-x-2">
+                        <!-- Badż kategorii -->
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border" :class="getCategoryBadgeClass(d)" x-html="getCategoryBadgeHtml(d)"></span>
+
+                        <!-- Tytuł z linkiem -->
+                        <a :href="d.url" target="_blank" class="hover:text-blue-400 font-medium transition flex items-center space-x-1 group">
+                          <span class="line-clamp-1" x-text="d.title"></span>
+                          <span class="text-xs text-slate-500 group-hover:text-blue-400">↗</span>
+                        </a>
+                      </div>
+
+                      <!-- Pasek transakcyjny (cena, rabat, kupon, sklep) -->
+                      <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-400 pt-0.5" x-show="hasExtractedData(d)">
+                        <template x-if="getExt(d).promo_price">
+                          <span class="text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20" x-text="getExt(d).promo_price"></span>
+                        </template>
+
+                        <template x-if="getExt(d).regular_price">
+                          <span class="line-through text-slate-500" x-text="getExt(d).regular_price"></span>
+                        </template>
+
+                        <template x-if="getExt(d).discount_pct">
+                          <span class="text-amber-400 font-semibold" x-text="'-' + getExt(d).discount_pct + '%'"></span>
+                        </template>
+
+                        <template x-if="getExt(d).coupon_code">
+                          <span class="inline-flex items-center space-x-1 bg-purple-900/40 text-purple-300 border border-purple-700/40 px-1.5 py-0.2 rounded cursor-pointer hover:bg-purple-800/50" @click="copyCoupon(getExt(d).coupon_code)" title="Kliknij, aby skopiować kod rabatowy">
+                            <span>🎟️</span>
+                            <span class="font-bold" x-text="getExt(d).coupon_code"></span>
+                            <span class="text-[9px] text-purple-400">📋</span>
+                          </span>
+                        </template>
+
+                        <template x-if="getExt(d).merchant">
+                          <span class="text-slate-500" x-text="'• ' + getExt(d).merchant"></span>
+                        </template>
+                      </div>
+                    </div>
+                  </td>
+
+                  <!-- Deal Score -->
+                  <td class="py-3 px-3 text-center">
+                    <span class="inline-flex items-center justify-center font-mono font-bold text-xs px-2.5 py-1 rounded-lg border min-w-[48px]" :class="getScoreBadgeClass(d)" x-text="getScoreText(d)"></span>
+                  </td>
+
+                  <!-- Status rekordu -->
+                  <td class="py-3 px-3 text-center">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border" :class="getStatusBadgeClass(d)" x-text="getStatusText(d)"></span>
+                  </td>
+
+                  <!-- Akcje w wierszu -->
+                  <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+                    <!-- Zleć ocenę AI w n8n -->
+                    <template x-if="d.status === 'NEW' || isEvalError(d)">
+                      <button @click="evaluateSingle(d.id)" :disabled="evaluatingId === d.id" class="px-2 py-1 bg-blue-600/80 hover:bg-blue-600 text-white rounded text-xs font-semibold transition inline-flex items-center space-x-1" title="Zleć wykonanie oceny w n8n (Workflow B)">
+                        <span>🧠</span>
+                        <span x-text="evaluatingId === d.id ? '...' : (isEvalError(d) ? 'Ponów' : 'Oceń')"></span>
+                      </button>
+                    </template>
+
+                    <!-- Inspekcja AI -->
+                    <template x-if="hasExtractedData(d)">
+                      <button @click="openInspection(d)" class="px-2 py-1 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded text-xs font-semibold transition" title="Podgląd uzasadnienia i wyekstrahowanych pól JSON z LLM">
+                        🔍 Inspekcja
+                      </button>
+                    </template>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Paginacja -->
+        <div class="bg-slate-900/80 border-t border-slate-700 px-4 py-3 flex flex-wrap items-center justify-between text-xs text-slate-400 gap-y-2">
+          <div>
+            Wyświetlono <span class="text-white font-mono" x-text="paginationInfo.start"></span>–<span class="text-white font-mono" x-text="paginationInfo.end"></span> z <span class="text-white font-mono" x-text="pagination.total"></span> ofert
+          </div>
+
+          <div class="flex items-center space-x-1.5 font-mono">
+            <button @click="changePage(pagination.page - 1)" :disabled="pagination.page <= 1" class="px-3 py-1 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 rounded transition border border-slate-700">
+              Poprzednia
+            </button>
+            <span class="px-2 text-slate-500" x-text="pagination.page + ' / ' + pagination.totalPages"></span>
+            <button @click="changePage(pagination.page + 1)" :disabled="pagination.page >= pagination.totalPages" class="px-3 py-1 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 rounded transition border border-slate-700">
+              Następna
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- ZAKŁADKA 2: ALERTY TELEGRAM & BŁĘDY CENOWE (PRICE ERRORS)                -->
+    <!-- ======================================================================= -->
+    <div x-show="activeTab === 'alerts'" class="space-y-6">
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-lg flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center space-x-2">
+            <span>🚨 Najwyżej Ocenione Okazje & Błędy Cenowe (Telegram Feed)</span>
+            <span class="text-xs bg-sky-500/20 text-sky-300 font-mono px-2 py-0.5 rounded-full border border-sky-500/30" x-text="stats.telegram_notified + ' wysłanych'"></span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-1">
+            Zestawienie okazji, które przekroczyły progi filtrów Telegrama (AI $\ge$ 80, IT $\ge$ 95 lub spektakularne błędy cenowe).
+          </p>
+        </div>
+        <button @click="loadAlertsOnly()" class="px-3.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-xs font-semibold transition shadow shadow-sky-600/30">
+          🔄 Odśwież Alerty
+        </button>
+      </div>
+
+      <!-- Tabela alertów -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl overflow-hidden shadow-xl">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-200">
+            <thead class="bg-slate-900/90 text-slate-400 uppercase tracking-wider font-semibold border-b border-slate-700">
+              <tr>
+                <th class="py-3 px-4 w-16">Score</th>
+                <th class="py-3 px-3 w-28">Kategoria</th>
+                <th class="py-3 px-4">Tytuł Okazji</th>
+                <th class="py-3 px-3 w-32">Cena & Rabat</th>
+                <th class="py-3 px-4 w-36">Telegram Status</th>
+                <th class="py-3 px-3 w-24 text-right">Inspekcja</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-700/60 bg-slate-800/40">
+              <template x-if="loadingAlerts">
+                <tr>
+                  <td colspan="6" class="py-12 text-center text-slate-400">
+                    <div class="flex flex-col items-center justify-center space-y-2">
+                      <span class="text-2xl animate-spin">⚡</span>
+                      <span>Ładowanie alertów Telegrama...</span>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+              <template x-if="!loadingAlerts && alertDeals.length === 0">
+                <tr>
+                  <td colspan="6" class="py-12 text-center text-slate-500">
+                    Brak ofert zarejestrowanych jako wysłane na Telegram.
+                  </td>
+                </tr>
+              </template>
+              <template x-for="a in alertDeals" :key="a.id">
+                <tr class="hover:bg-slate-700/30 transition">
+                  <td class="py-3 px-4">
+                    <span class="inline-flex items-center justify-center font-mono font-bold text-xs px-2.5 py-1 rounded-lg border min-w-[48px]" :class="getScoreBadgeClass(a)" x-text="a.deal_score"></span>
+                  </td>
+                  <td class="py-3 px-3">
+                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border" :class="getCategoryBadgeClass(a)" x-html="getCategoryBadgeHtml(a)"></span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <a :href="a.url" target="_blank" class="hover:text-blue-400 font-medium transition flex items-center space-x-1 group">
+                      <span class="line-clamp-1" x-text="a.title"></span>
+                      <span class="text-xs text-slate-500 group-hover:text-blue-400">↗</span>
+                    </a>
+                    <p class="text-[11px] text-slate-400 mt-0.5 line-clamp-1" x-text="getExt(a).summary_pl || ''"></p>
+                  </td>
+                  <td class="py-3 px-3 font-mono">
+                    <span class="text-emerald-400 font-bold" x-text="getExt(a).promo_price || '-'"></span>
+                    <span class="text-amber-400 text-[10px] block" x-show="getExt(a).discount_pct" x-text="'-' + getExt(a).discount_pct + '%'"></span>
+                  </td>
+                  <td class="py-3 px-4">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/10 text-sky-300 border border-sky-500/30">
+                      ✈️ Wysłano Alert
+                    </span>
+                  </td>
+                  <td class="py-3 px-3 text-right">
+                    <div class="flex items-center justify-end space-x-1.5">
+                      <button @click="copyTelegramAlert(a)" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 rounded text-xs font-semibold transition flex items-center space-x-1" title="Kopiuj treść alertu Telegram">
+                        <span>📋</span>
+                        <span>Kopiuj</span>
+                      </button>
+                      <button @click="openInspection(a)" class="px-2 py-1 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded text-xs font-semibold transition">
+                        🔍 Szczegóły
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- ZAKŁADKA 3: STAN KOLEJKI & PIPELINE n8n                                   -->
+    <!-- ======================================================================= -->
+    <div x-show="activeTab === 'pipeline'" class="space-y-6">
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-lg flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center space-x-2">
+            <span>🛠️ Stan Potoku Przetwarzania (Pipeline Control)</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-1">
+            Monitoruj stan usług zależnych, wielkość buforów w PostgreSQL i bezpośrednio wyzwalaj kolejne fazy przetwarzania.
+          </p>
+        </div>
+        <div>
+          <button @click="loadQueueStats(); loadHealthMatrix(); loadPipelineActivity()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5 border border-slate-600">
+            <span>🔄</span>
+            <span>Odśwież Potok</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Macierz Zdrowia Usług & Integracji (Health Matrix) -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-lg space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-700/80 pb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span>🩺 Macierz Zdrowia Węzłów Systemowych (Service Health Matrix)</span>
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Bezpośrednia weryfikacja dostępności bazy danych PostgreSQL, silnika n8n, serwera LLM i bota Telegram.
+            </p>
+          </div>
+          <div class="flex items-center space-x-3">
+            <span class="text-[11px] text-slate-400 font-mono" x-show="healthMatrix.timestamp" x-text="'Badano: ' + (healthMatrix.timestamp ? new Date(healthMatrix.timestamp).toLocaleTimeString('pl-PL') : '-')"></span>
+            <button @click="loadHealthMatrix()" :disabled="isLoadingHealth" class="px-3 py-1 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-200 rounded-lg text-xs font-semibold transition flex items-center space-x-1 border border-slate-600 shadow-sm">
+              <span :class="isLoadingHealth ? 'animate-spin' : ''">🔄</span>
+              <span>Sprawdź</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <!-- PostgreSQL -->
+          <div class="bg-slate-900 border rounded-xl p-3.5 space-y-2 transition" :class="healthMatrix.services?.postgres?.ok ? 'border-emerald-500/40' : 'border-rose-500/50 bg-rose-950/10'">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-white flex items-center space-x-1.5">
+                <span>🐘 PostgreSQL</span>
+              </span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono" :class="healthMatrix.services?.postgres?.ok ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'" x-text="healthMatrix.services?.postgres?.ok ? 'ONLINE' : 'OFFLINE'"></span>
+            </div>
+            <div class="text-[11px] text-slate-400 space-y-0.5">
+              <div class="flex justify-between font-mono">
+                <span>Czas (Ping):</span>
+                <span class="font-bold text-slate-200" x-text="(healthMatrix.services?.postgres?.latencyMs ?? '-') + ' ms'"></span>
+              </div>
+              <div class="flex justify-between font-mono">
+                <span>Baza:</span>
+                <span class="text-slate-300" x-text="healthMatrix.services?.postgres?.details?.database || 'deals_radar'"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- n8n Automation Engine -->
+          <div class="bg-slate-900 border rounded-xl p-3.5 space-y-2 transition" :class="healthMatrix.services?.n8n?.ok ? 'border-emerald-500/40' : 'border-rose-500/50 bg-rose-950/10'">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-white flex items-center space-x-1.5">
+                <span>⚡ n8n Engine</span>
+              </span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono" :class="healthMatrix.services?.n8n?.ok ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'" x-text="healthMatrix.services?.n8n?.ok ? 'ONLINE' : 'OFFLINE'"></span>
+            </div>
+            <div class="text-[11px] text-slate-400 space-y-0.5">
+              <div class="flex justify-between font-mono">
+                <span>Ping /healthz:</span>
+                <span class="font-bold text-slate-200" x-text="(healthMatrix.services?.n8n?.latencyMs ?? '-') + ' ms'"></span>
+              </div>
+              <div class="flex justify-between font-mono">
+                <span>Status HTTP:</span>
+                <span class="text-emerald-400 font-bold" x-text="healthMatrix.services?.n8n?.details?.status === 200 ? '200 OK' : (healthMatrix.services?.n8n?.details?.status || 'Błąd')"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- LM Studio / LLM -->
+          <div class="bg-slate-900 border rounded-xl p-3.5 space-y-2 transition" :class="healthMatrix.services?.llm?.ok ? 'border-emerald-500/40' : 'border-rose-500/50 bg-rose-950/10'">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-white flex items-center space-x-1.5">
+                <span>🧠 LM Studio</span>
+              </span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono" :class="healthMatrix.services?.llm?.ok ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/10 text-rose-400 border border-rose-500/30'" x-text="healthMatrix.services?.llm?.ok ? 'ONLINE' : 'OFFLINE'"></span>
+            </div>
+            <div class="text-[11px] text-slate-400 space-y-0.5">
+              <div class="flex justify-between font-mono">
+                <span>Ping /models:</span>
+                <span class="font-bold text-slate-200" x-text="(healthMatrix.services?.llm?.latencyMs ?? '-') + ' ms'"></span>
+              </div>
+              <div class="flex justify-between font-mono truncate" :title="healthMatrix.services?.llm?.details?.primaryModel">
+                <span>Model:</span>
+                <span class="text-blue-300 font-bold truncate max-w-[120px]" x-text="healthMatrix.services?.llm?.details?.primaryModel || 'Brak'"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Telegram Bot API -->
+          <div class="bg-slate-900 border rounded-xl p-3.5 space-y-2 transition" :class="healthMatrix.services?.telegram?.ok ? 'border-emerald-500/40' : 'border-amber-500/50 bg-amber-950/10'">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-white flex items-center space-x-1.5">
+                <span>✈️ Telegram Bot</span>
+              </span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono" :class="healthMatrix.services?.telegram?.ok ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/10 text-amber-400 border border-amber-500/30'" x-text="healthMatrix.services?.telegram?.ok ? 'ONLINE' : 'BRAK'"></span>
+            </div>
+            <div class="text-[11px] text-slate-400 space-y-0.5">
+              <div class="flex justify-between font-mono">
+                <span>Ping getMe:</span>
+                <span class="font-bold text-slate-200" x-text="(healthMatrix.services?.telegram?.latencyMs ?? '-') + ' ms'"></span>
+              </div>
+              <div class="flex justify-between font-mono">
+                <span>Konto:</span>
+                <span class="text-sky-300 font-bold" x-text="healthMatrix.services?.telegram?.details?.username || 'Nieskonfigurowany'"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stan buforów kolejki -->
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-4">
+          <span class="text-xs text-amber-400 font-bold uppercase tracking-wider">1. Bufor NEW (Do oceny)</span>
+          <div class="text-2xl font-bold font-mono text-white mt-1" x-text="queueStats.NEW || 0">0</div>
+          <p class="text-[11px] text-slate-500 mt-1">Oferty pobrane z RSS oczekujące na analizę LLM.</p>
+        </div>
+
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-4">
+          <span class="text-xs text-blue-400 font-bold uppercase tracking-wider">2. Bufor EVALUATED</span>
+          <div class="text-2xl font-bold font-mono text-white mt-1" x-text="queueStats.EVALUATED || 0">0</div>
+          <p class="text-[11px] text-slate-500 mt-1">Oferty ze scorem oczekujące na router powiadomień.</p>
+        </div>
+
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-4">
+          <span class="text-xs text-sky-400 font-bold uppercase tracking-wider">3. Wysłane (NOTIFIED)</span>
+          <div class="text-2xl font-bold font-mono text-white mt-1" x-text="queueStats.NOTIFIED || 0">0</div>
+          <p class="text-[11px] text-slate-500 mt-1">Okazje opublikowane na Telegram lub Planka.</p>
+        </div>
+
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-4">
+          <span class="text-xs text-slate-400 font-bold uppercase tracking-wider">4. Odrzucone (IGNORED)</span>
+          <div class="text-2xl font-bold font-mono text-white mt-1" x-text="queueStats.IGNORED || 0">0</div>
+          <p class="text-[11px] text-slate-500 mt-1">Oferty nieistotne (score &lt; 50 lub off-topic).</p>
+        </div>
+      </div>
+
+      <!-- Pulpit Mikroprocesów n8n -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Workflow A -->
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 space-y-3">
+          <div class="flex items-start justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+                <span>⚡ Workflow A: Ingestion & Deduplication</span>
+              </h3>
+              <p class="text-xs text-slate-400 mt-1">Pobiera feedy RSS, wylicza sha256 URL i zapisuje do bazy z ON CONFLICT DO NOTHING.</p>
+            </div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">Cron: 5 min</span>
+          </div>
+          <div class="pt-2">
+            <button @click="triggerIngest()" :disabled="actionLoading.ingest" class="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold transition">
+              Wymuś Ingestię RSS Teraz
+            </button>
+          </div>
+        </div>
+
+        <!-- Workflow B -->
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 space-y-3">
+          <div class="flex items-start justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+                <span>🧠 Workflow B: LLM Evaluation</span>
+              </h3>
+              <p class="text-xs text-slate-400 mt-1">Pętla opróżniająca kolejkę (partie po 5 ofert) via LM Studio Qwen 2.5.</p>
+            </div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-blue-500/10 text-blue-300 border border-blue-500/30">Queue Loop</span>
+          </div>
+          <div class="pt-2">
+            <button @click="triggerBatchEval()" :disabled="actionLoading.evalBatch" class="w-full py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold transition">
+              Oceń Partię Nowych Ofert w n8n
+            </button>
+          </div>
+        </div>
+
+        <!-- Workflow C -->
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 space-y-3">
+          <div class="flex items-start justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+                <span>🚀 Workflow C: Notification Router</span>
+              </h3>
+              <p class="text-xs text-slate-400 mt-1">Switch rozdzielający wg progu: Telegram Push vs Planka Digest vs IGNORED.</p>
+            </div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-500/10 text-indigo-300 border border-indigo-500/30">Router</span>
+          </div>
+          <div class="pt-2">
+            <button @click="triggerRouter()" :disabled="actionLoading.route" class="w-full py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition">
+              Uruchom Router Powiadomień
+            </button>
+          </div>
+        </div>
+
+        <!-- Workflow D -->
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 space-y-3">
+          <div class="flex items-start justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+                <span>🌊 Workflow D: Queue Drainer</span>
+              </h3>
+              <p class="text-xs text-slate-400 mt-1">Sekwencyjnie wywołuje B do wyczerpania bufora NEW, a na koniec uruchamia C.</p>
+            </div>
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-purple-500/10 text-purple-300 border border-purple-500/30">Pętla 30 min</span>
+          </div>
+          <div class="pt-2">
+            <button @click="triggerDrainQueue()" :disabled="actionLoading.drain" class="w-full py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-xs font-semibold transition">
+              Rozładuj Całą Kolejkę (Workflow D)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Konserwacja Kolejki & Szybkie Akcje Porządkowe -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-lg space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span>🧹 Konserwacja Kolejki i Buforów</span>
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Akcje operatorskie pozwalające na natychmiastowe przywrócenie ofert z błędami analizy do ponownej inferencji.
+            </p>
+          </div>
+          <div class="flex items-center space-x-2">
+            <button @click="resetAiErrors()" :disabled="isResettingErrors || (stats.eval_errors === 0)" class="px-4 py-2 bg-rose-600/80 hover:bg-rose-600 disabled:opacity-40 text-white rounded-lg text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm" title="Przywróć oferty z błędem analizy LLM do ponownej oceny w n8n">
+              <span x-show="!isResettingErrors">🔄 Resetuj Błędy AI do Bufora NEW (<span x-text="stats.eval_errors || 0"></span>)</span>
+              <span x-show="isResettingErrors" class="animate-pulse">Resetowanie...</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ostatnia Aktywność Pipeline (Live Audit Feed) -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-lg space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-700/80 pb-2.5">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span>📡 Ostatnia Aktywność Potoku (Live Pipeline Activity)</span>
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Podgląd ostatnich rekordów przetworzonych przez pipeline (ocena LLM lub wysłanie alertu).
+            </p>
+          </div>
+          <button @click="loadPipelineActivity()" class="text-xs text-blue-400 hover:text-blue-300 font-semibold transition flex items-center space-x-1">
+            <span>🔄</span>
+            <span>Odśwież Listę</span>
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-slate-700/80 text-slate-400 uppercase text-[10px] tracking-wider">
+                <th class="py-2.5 px-3">Score</th>
+                <th class="py-2.5 px-3">Tytuł Oferty</th>
+                <th class="py-2.5 px-3">Źródło</th>
+                <th class="py-2.5 px-3">Status</th>
+                <th class="py-2.5 px-3 text-right">Data Akcji</th>
+                <th class="py-2.5 px-3 text-right">Akcja</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-700/50 text-slate-300">
+              <template x-for="item in pipelineActivity" :key="item.id">
+                <tr class="hover:bg-slate-700/30 transition">
+                  <td class="py-2.5 px-3">
+                    <span class="inline-flex items-center justify-center font-mono font-bold text-[11px] px-2 py-0.5 rounded border min-w-[40px]" :class="getScoreBadgeClass(item)" x-text="item.deal_score ?? '-'"></span>
+                  </td>
+                  <td class="py-2.5 px-3 max-w-md">
+                    <span class="font-medium text-white line-clamp-1 cursor-pointer hover:text-blue-400 transition" @click="openInspection(item)" x-text="item.title"></span>
+                  </td>
+                  <td class="py-2.5 px-3">
+                    <span class="text-[10px] px-1.5 py-0.5 rounded border font-mono" :class="getSourceBadgeClass(item.source)" x-text="getSourceName(item.source)"></span>
+                  </td>
+                  <td class="py-2.5 px-3">
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border font-mono" :class="getStatusBadgeClass(item)" x-text="getStatusText(item)"></span>
+                  </td>
+                  <td class="py-2.5 px-3 text-right font-mono text-[11px] text-slate-400" x-text="formatDate(item.notified_at || item.evaluated_at)"></td>
+                  <td class="py-2.5 px-3 text-right">
+                    <button @click="openInspection(item)" class="px-2 py-1 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded text-xs font-semibold transition">
+                      🔍 Szczegóły
+                    </button>
+                  </td>
+                </tr>
+              </template>
+              <template x-if="pipelineActivity.length === 0">
+                <tr>
+                  <td colspan="6" class="py-6 text-center text-slate-500 italic">Brak zarejestrowanej aktywności w potoku.</td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- ZAKŁADKA 4: REGUŁY ALERTÓW & USTAWIENIA                                   -->
+    <!-- ======================================================================= -->
+    <div x-show="activeTab === 'settings'" class="space-y-6">
+      
+      <!-- 1. GÓRNY WIERSZ: Baza Telegrama + Live Mockup Telegrama -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Lewa: Konfiguracja Bota Telegram -->
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-lg space-y-4 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-700/80 pb-3">
+              <div>
+                <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+                  <span>✈️ Połączenie z Botem Telegram</span>
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">
+                  Autoryzacja wysyłki alertów natychmiastowych Push.
+                </p>
+              </div>
+              <div>
+                <span x-show="telegramSettings.telegram_bot_token_configured && telegramSettings.telegram_chat_id" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 flex items-center space-x-1">
+                  <span>●</span>
+                  <span x-text="healthMatrix.services?.telegram?.details?.username ? 'Połączono: ' + healthMatrix.services.telegram.details.username : 'Integracja Aktywna'"></span>
+                </span>
+                <span x-show="!telegramSettings.telegram_bot_token_configured || !telegramSettings.telegram_chat_id" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-300 border border-amber-500/30 flex items-center space-x-1">
+                  <span>○</span>
+                  <span>Wymaga Konfiguracji</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="space-y-3 pt-3">
+              <div class="space-y-1">
+                <label class="text-xs font-semibold text-slate-300 flex justify-between">
+                  <span>Telegram Chat ID / Kanał:</span>
+                  <span class="text-[11px] text-slate-500 font-mono">np. -100... lub @twoj_kanal</span>
+                </label>
+                <input type="text" x-model="telegramSettings.telegram_chat_id" placeholder="-100..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500 transition">
+              </div>
+
+              <div class="space-y-1">
+                <label class="text-xs font-semibold text-slate-300 flex justify-between">
+                  <span>Telegram Bot Token:</span>
+                  <span class="text-[11px] text-emerald-400 font-mono" x-show="telegramSettings.telegram_bot_token_configured">✓ Token zapisany w PostgreSQL</span>
+                </label>
+                <input type="password" x-model="telegramSettings.telegram_bot_token" :placeholder="telegramSettings.telegram_bot_token_configured ? '•••••••••••••••••••••••• (pozostaw puste aby nie zmieniać)' : 'Wklej token bota z @BotFather...'" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500 transition">
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-3 border-t border-slate-700/60 mt-2">
+            <button @click="testTelegramConnection()" :disabled="isTestingTelegram || !telegramSettings.telegram_chat_id" class="px-3.5 py-2 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-sky-300 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5 border border-slate-600">
+              <span x-show="!isTestingTelegram">🧪 Wyślij Wiadomość Testową</span>
+              <span x-show="isTestingTelegram" class="animate-pulse">Testowanie...</span>
+            </button>
+
+            <button @click="saveTelegramSettings()" :disabled="isSavingSettings" class="px-4 py-2 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition flex items-center space-x-1.5 shadow-md shadow-sky-600/30">
+              <span x-show="!isSavingSettings">💾 Zapisz Dane Bota</span>
+              <span x-show="isSavingSettings">Zapisywanie...</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Prawa: Symulator Wiadomości Telegram (Live Mockup) -->
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-lg space-y-3 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-700/80 pb-2.5">
+              <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+                <span>📱 Podgląd Formatki Wiadomości (Telegram Live Mockup)</span>
+              </h3>
+              <span class="text-[11px] text-slate-400 font-mono">Renderowanie na żywo</span>
+            </div>
+
+            <p class="text-xs text-slate-400 mt-1">
+              Tak wyrenderuje się treść alertu na smartfonie i desktopie odbiorcy w aplikacji Telegram:
+            </p>
+
+            <!-- Telegram Bubble Preview -->
+            <div class="mt-3 p-4 bg-[#182533] border border-[#2b3c4f] rounded-2xl shadow-xl text-xs space-y-2 text-[#e4ecf2] font-sans relative">
+              <div class="flex items-center space-x-2 pb-1 border-b border-[#2b3c4f]/50">
+                <div class="w-6 h-6 rounded-full bg-sky-500 flex items-center justify-center text-xs font-bold text-white">🤖</div>
+                <div class="flex items-center space-x-1">
+                  <span class="font-bold text-sky-400">Deals Radar Bot</span>
+                  <span class="text-[10px] text-sky-300">✓</span>
+                  <span class="text-[10px] text-slate-400 ml-1">bot</span>
+                </div>
+              </div>
+              <div class="pt-1 space-y-1.5 leading-relaxed font-sans">
+                <p class="font-bold text-emerald-400 text-xs">🔥 🤖 [USŁUGI & MODELE AI]</p>
+                <p class="font-bold text-white text-xs">Claude 3.5 Sonnet / Opus Pro – Kredyty API $200 w promocji chmurowej</p>
+                <div class="text-[11px] text-slate-300 space-y-0.5 font-mono pt-1">
+                  <p>📊 <strong class="text-white">Score:</strong> <span class="text-emerald-400 font-bold">95/100</span> | 🏷️ <strong class="text-white">Typ:</strong> cloud_credit</p>
+                  <p>💰 <strong class="text-white">Cena:</strong> 0 zł <span class="text-slate-400">(zamiast 800 zł)</span> <span class="text-emerald-400 font-bold">[ -100% ]</span></p>
+                  <p>🎟️ <strong class="text-white">Kod:</strong> <code class="bg-[#242f3d] px-1 py-0.5 rounded text-sky-300 font-bold">AICLOUD2026</code></p>
+                  <p>🏪 <strong class="text-white">Sklep:</strong> AWS Bedrock Partner</p>
+                </div>
+                <div class="pt-1.5 text-[11px] text-slate-200">
+                  <p class="font-bold text-slate-400 uppercase text-[10px]">📝 Podsumowanie:</p>
+                  <p class="italic text-slate-300">Oficjalny pakiet startowy dla programistów AI. Potwierdzona aktywacja na polskich kontach.</p>
+                </div>
+                <p class="text-blue-400 hover:underline pt-1 text-[11px] font-mono break-all">🔗 https://pepper.pl/promocje/claude-kredyty-200usd</p>
+              </div>
+              <div class="text-right text-[10px] text-slate-500 font-mono pt-1">
+                21:42 ✓✓
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. ŚRODKOWY WIERSZ: Definiowanie i Zarządzanie Kategoriami & Regułami Alertów -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-lg space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/80 pb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span>🎯 Zarządzanie Kategoriami i Progi Alertów Telegrama</span>
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Definiuj nowe kategorie, dostosowuj progi punktowe Deal Score (1-100) i włączaj/wyłączaj alerty Telegram bez restartu n8n.
+            </p>
+          </div>
+          <div class="flex items-center space-x-2">
+            <button @click="openNewCategoryModal()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm">
+              <span>➕</span>
+              <span>Dodaj Kategorię</span>
+            </button>
+            <button @click="saveCategories()" :disabled="isSavingCategories" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition flex items-center space-x-1.5 shadow-sm shadow-emerald-600/30">
+              <span x-show="!isSavingCategories">💾 Zapisz Kategorie & Progi</span>
+              <span x-show="isSavingCategories" class="animate-pulse">Zapisywanie...</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Lista Zdefiniowanych Kategorii -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <template x-for="(cat, index) in categories" :key="cat.id">
+            <div class="bg-slate-900 border rounded-xl p-4 space-y-3 transition relative group" :class="cat.telegram_enabled ? 'border-slate-700 hover:border-blue-500/50' : 'border-slate-800 opacity-70 hover:opacity-100'">
+              <div class="flex items-start justify-between">
+                <div class="flex items-center space-x-2.5">
+                  <span class="text-2xl" x-text="cat.icon || '🏷️'"></span>
+                  <div>
+                    <input type="text" x-model="cat.label" class="bg-transparent text-xs font-bold text-white border-b border-transparent hover:border-slate-600 focus:border-blue-500 focus:outline-none transition w-full" placeholder="Nazwa kategorii">
+                    <span class="text-[10px] text-slate-500 font-mono block" x-text="cat.id"></span>
+                  </div>
+                </div>
+                <div>
+                  <button x-show="!cat.is_system" @click="deleteCategory(cat.id)" class="text-slate-500 hover:text-rose-400 p-1 text-xs transition" title="Usuń kategorię">🗑️</button>
+                  <span x-show="cat.is_system" class="text-[9px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded font-mono">Systemowa</span>
+                </div>
+              </div>
+
+              <!-- Przełącznik Telegram Alert -->
+              <div class="flex items-center justify-between pt-1 border-t border-slate-800/80">
+                <span class="text-xs text-slate-300 font-semibold flex items-center space-x-1">
+                  <span>✈️ Alert Telegram:</span>
+                </span>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" x-model="cat.telegram_enabled" class="sr-only peer">
+                  <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                  <span class="ml-2 text-[10px] font-bold" :class="cat.telegram_enabled ? 'text-emerald-400' : 'text-slate-500'" x-text="cat.telegram_enabled ? 'ON' : 'OFF'"></span>
+                </label>
+              </div>
+
+              <!-- Suwak minimalnego scoru dla alertu -->
+              <div class="space-y-1" x-show="cat.telegram_enabled">
+                <div class="flex justify-between text-[11px]">
+                  <span class="text-slate-400 font-mono">Minimalny Deal Score:</span>
+                  <span class="font-bold font-mono text-emerald-400" x-text="cat.min_score + ' / 100'"></span>
+                </div>
+                <input type="range" min="1" max="100" x-model.number="cat.min_score" class="w-full accent-emerald-500 cursor-pointer">
+              </div>
+
+              <div class="text-[10px] text-slate-500 italic" x-show="!cat.telegram_enabled">
+                Okazje z tej kategorii nie generują natychmiastowych powiadomień Push na Telegram.
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- 3. DOLNY WIERSZ: Monitorowane Źródła Feedu RSS & Reddit -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-lg space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/80 pb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span>📡 Monitorowane Kanały Źródłowe (RSS & Reddit Feeds)</span>
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Włączaj i wyłączaj poszczególne źródła ofert. Ingestia RSS w potoku pobiera dane wyłącznie ze źródeł z flagą [AKTYWNE].
+            </p>
+          </div>
+          <button @click="saveFeeds()" :disabled="isSavingFeeds" class="px-4 py-1.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition flex items-center space-x-1.5 shadow-sm shadow-sky-600/30">
+            <span x-show="!isSavingFeeds">💾 Zapisz Stan Źródeł RSS</span>
+            <span x-show="isSavingFeeds" class="animate-pulse">Zapisywanie...</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <template x-for="feed in feeds" :key="feed.id">
+            <div class="bg-slate-900 border rounded-xl p-4 space-y-3 transition" :class="feed.enabled ? 'border-slate-700 hover:border-slate-600' : 'border-slate-800 opacity-60'">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                  <span class="text-xl" x-text="feed.icon"></span>
+                  <div>
+                    <h4 class="text-xs font-bold text-white" x-text="feed.name"></h4>
+                    <span class="text-[10px] text-slate-400" x-text="feed.region"></span>
+                  </div>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" x-model="feed.enabled" class="sr-only peer">
+                  <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                </label>
+              </div>
+
+              <div class="pt-2 border-t border-slate-800 text-[11px] text-slate-400 space-y-1 font-mono">
+                <div class="flex justify-between">
+                  <span>W bazie:</span>
+                  <span class="font-bold text-slate-200" x-text="(feed.deals_count || 0) + ' ofert'"></span>
+                </div>
+                <div class="flex justify-between">
+                  <span>Status:</span>
+                  <span class="font-bold" :class="feed.enabled ? 'text-emerald-400' : 'text-slate-500'" x-text="feed.enabled ? 'AKTYWNY' : 'WSTRZYMANY'"></span>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL INSPEKCJI AI & KOREKTY OPERATORSKIEJ (HITL)                          -->
+  <!-- ========================================================================= -->
+  <div x-show="isDetailModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm" @keydown.escape.window="isDetailModalOpen = false">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-3xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden" @click.outside="isDetailModalOpen = false">
+      <!-- Nagłówek modala -->
+      <div class="px-6 py-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-800/60">
+        <div class="flex items-center space-x-2.5 min-w-0 pr-2">
+          <span class="text-lg">🎯</span>
+          <h3 class="text-sm font-bold text-white truncate" x-text="activeDeal ? activeDeal.title : 'Inspekcja Oferty'"></h3>
+          <template x-if="activeExt?.manual_override">
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 whitespace-nowrap shrink-0">
+              👤 Korekta HITL
+            </span>
+          </template>
+        </div>
+        <button @click="isDetailModalOpen = false" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition">✕</button>
+      </div>
+
+      <!-- Pasek Szybkich Akcji Operatorskich -->
+      <div class="px-6 py-2.5 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center space-x-2">
+          <button @click="toggleEditMode()" :class="isEditMode ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30'" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm">
+            <span x-text="isEditMode ? '✕ Wyjdź z Edycji' : '✏️ Korekta Oceny (HITL)'"></span>
+          </button>
+        </div>
+        <div class="flex items-center space-x-2">
+          <button @click="copyTelegramAlert(activeDeal)" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 rounded-lg text-xs font-semibold transition flex items-center space-x-1.5" title="Kopiuj gotowy tekst alertu dla Telegrama do schowka">
+            <span>📋 Kopiuj Formatkę Telegram</span>
+          </button>
+          <button @click="sendTelegramNow(activeDeal)" :disabled="isSendingTelegram" class="px-3.5 py-1.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm" title="Wyślij alert natychmiast na podłączony kanał Telegram">
+            <span x-show="!isSendingTelegram">🚀 Wyślij na Telegram</span>
+            <span x-show="isSendingTelegram" class="animate-pulse">Wysyłanie...</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Treść modala -->
+      <template x-if="isDetailModalOpen && activeDeal">
+        <div class="p-6 overflow-y-auto space-y-5 text-xs text-slate-300 flex-1">
+          
+          <!-- =============================================================== -->
+          <!-- FORMULARZ KOREKTY OPERATORSKIEJ (HITL) - gdy isEditMode === true -->
+          <!-- =============================================================== -->
+          <div x-show="isEditMode" class="bg-slate-900 border border-amber-500/40 rounded-xl p-5 space-y-4 shadow-lg">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div class="flex items-center space-x-2">
+                <span class="text-base text-amber-400">✏️</span>
+                <h4 class="text-xs font-bold uppercase tracking-wider text-amber-300">Formularz Ręcznej Korekty (Human-in-the-Loop)</h4>
+              </div>
+              <span class="text-[11px] text-slate-400">Nadpisuje ocenę LLM i zapisuje w bazie PostgreSQL</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <!-- Deal Score -->
+              <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 space-y-1.5">
+                <label class="text-[10px] font-bold uppercase text-slate-400 flex justify-between">
+                  <span>Deal Score (1 - 100)</span>
+                  <span class="font-mono text-emerald-400 font-bold" x-text="editForm.deal_score"></span>
+                </label>
+                <input type="range" min="1" max="100" x-model.number="editForm.deal_score" class="w-full accent-emerald-500 cursor-pointer">
+                <input type="number" min="1" max="100" x-model.number="editForm.deal_score" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white font-mono">
+              </div>
+
+              <!-- Kategoria -->
+              <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 space-y-1.5">
+                <label class="text-[10px] font-bold uppercase text-slate-400 block">Kategoria Oferty</label>
+                <select x-model="editForm.category" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white">
+                  <template x-for="cat in categories" :key="cat.id">
+                    <option :value="cat.id" x-text="cat.icon + ' ' + cat.label"></option>
+                  </template>
+                </select>
+              </div>
+
+              <!-- Status -->
+              <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 space-y-1.5">
+                <label class="text-[10px] font-bold uppercase text-slate-400 block">Status Oferty</label>
+                <select x-model="editForm.status" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white font-mono">
+                  <option value="NEW">NEW (Oczekuje na ocenę)</option>
+                  <option value="EVALUATED">EVALUATED (Oceniona)</option>
+                  <option value="NOTIFIED">NOTIFIED (Wysłano alert)</option>
+                  <option value="IGNORED">IGNORED (Zignorowana)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <!-- Typ Okazji -->
+              <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 space-y-1.5 sm:col-span-2">
+                <label class="text-[10px] font-bold uppercase text-slate-400 block">Typ Okazji (deal_type)</label>
+                <select x-model="editForm.deal_type" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white font-mono">
+                  <option value="price_error">🚨 price_error (Spektakularny błąd cenowy)</option>
+                  <option value="hardware_discount">💻 hardware_discount (Przecena sprzętu)</option>
+                  <option value="cloud_credit">☁️ cloud_credit (Kredyty chmurowe / API)</option>
+                  <option value="bundle">🎁 bundle (Paczka usług / gier)</option>
+                  <option value="partnership">🤝 partnership (Partnerstwo / Voucher)</option>
+                  <option value="irrelevant">⚪ irrelevant (Niska atrakcyjność)</option>
+                  <option value="other">📦 other (Standardowa)</option>
+                </select>
+              </div>
+
+              <!-- Checkbox Błąd Cenowy -->
+              <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 flex items-center justify-between sm:col-span-2">
+                <div>
+                  <label class="text-[10px] font-bold uppercase text-purple-300 block">Flaga Błędu Cenowego</label>
+                  <span class="text-[10px] text-slate-400 font-mono">is_price_error = true</span>
+                </div>
+                <input type="checkbox" x-model="editForm.is_price_error" class="w-5 h-5 rounded accent-purple-600 cursor-pointer">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <!-- Cena Promocyjna -->
+              <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 space-y-1">
+                <label class="text-[10px] font-bold uppercase text-slate-400 block">Cena Promocyjna</label>
+                <input type="text" x-model="editForm.promo_price" placeholder="np. 149 zł lub 0 zł" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white font-mono">
+              </div>
+
+              <!-- Cena Regularna -->
+              <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 space-y-1">
+                <label class="text-[10px] font-bold uppercase text-slate-400 block">Cena Regularna</label>
+                <input type="text" x-model="editForm.regular_price" placeholder="np. 399 zł" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white font-mono">
+              </div>
+
+              <!-- Kod Rabatowy -->
+              <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 space-y-1">
+                <label class="text-[10px] font-bold uppercase text-slate-400 block">Kod Rabatowy (Kupon)</label>
+                <input type="text" x-model="editForm.coupon_code" placeholder="np. RABAT20" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white font-mono">
+              </div>
+            </div>
+
+            <!-- Podsumowanie PL -->
+            <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 space-y-1">
+              <label class="text-[10px] font-bold uppercase text-slate-400 block">Merytoryczne Podsumowanie Oferty (summary_pl)</label>
+              <textarea x-model="editForm.summary_pl" rows="2" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-xs text-white" placeholder="Wpisz rzetelne podsumowanie oferty..."></textarea>
+            </div>
+
+            <!-- Uzasadnienie decyzji operatorskiej -->
+            <div class="bg-slate-950 p-3 rounded-lg border border-slate-800 space-y-1">
+              <label class="text-[10px] font-bold uppercase text-slate-400 block">Uzasadnienie Korekty / Werdykt</label>
+              <input type="text" x-model="editForm.verdict_rationale" placeholder="np. Ręcznie potwierdzono błąd sklepu z obniżką -85%" class="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs text-white">
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-2 border-t border-slate-800">
+              <button @click="isEditMode = false" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold transition">
+                Anuluj
+              </button>
+              <button @click="saveDealOverride()" :disabled="isSavingOverride" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition flex items-center space-x-1.5 shadow-lg">
+                <span x-show="!isSavingOverride">💾 Zapisz Korektę Oferty</span>
+                <span x-show="isSavingOverride" class="animate-pulse">Zapisywanie...</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- =============================================================== -->
+          <!-- WIDOK ANALITYCZNY INSPEKCJI - gdy isEditMode === false           -->
+          <!-- =============================================================== -->
+          <div x-show="!isEditMode" class="space-y-5">
+            <!-- Pasek informacyjny HITL jeśli była korekta -->
+            <div x-show="activeExt?.manual_override" class="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center justify-between text-xs text-amber-200">
+              <div class="flex items-center space-x-2">
+                <span>👤</span>
+                <span><strong>Oferta po ręcznej korekcie operatorskiej (HITL):</strong> Dane i ocena zostały zweryfikowane przez człowieka.</span>
+              </div>
+              <span class="text-[10px] text-amber-400/80 font-mono" x-text="activeExt?.override_at ? new Date(activeExt.override_at).toLocaleString('pl-PL') : ''"></span>
+            </div>
+
+            <!-- Pasek KPI oferty -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                <span class="text-slate-500 text-[10px] uppercase font-bold block">Deal Score</span>
+                <span class="text-lg font-bold font-mono text-emerald-400" x-text="activeDeal?.deal_score ?? '-'"></span>
+              </div>
+              <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                <span class="text-slate-500 text-[10px] uppercase font-bold block">Kategoria</span>
+                <span class="text-xs font-bold" :class="getCategoryTextClass(activeExt?.category)" x-text="getCategoryLabel(activeExt?.category)"></span>
+              </div>
+              <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                <span class="text-slate-500 text-[10px] uppercase font-bold block">Cena Promocyjna</span>
+                <span class="text-base font-bold font-mono text-white" x-text="activeExt?.promo_price || 'Brak'"></span>
+              </div>
+              <div class="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                <span class="text-slate-500 text-[10px] uppercase font-bold block">Kod Rabatowy</span>
+                <span class="text-xs font-bold font-mono text-purple-300" x-text="activeExt?.coupon_code || 'Brak'"></span>
+              </div>
+            </div>
+
+            <!-- Uzasadnienie modelu LLM -->
+            <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
+              <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block">🧠 Werdykt i Podsumowanie Analityczne</span>
+              <p class="text-slate-200 text-xs leading-relaxed" x-text="activeExt?.summary_pl || 'Brak podsumowania'"></p>
+              <p class="text-slate-400 text-[11px] italic" x-show="activeExt?.verdict_rationale" x-text="'Uzasadnienie: ' + (activeExt?.verdict_rationale || '')"></p>
+            </div>
+
+            <!-- Kluczowe czynniki i warunki -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2">
+                <span class="text-xs font-bold text-slate-400 block">Kluczowe Czynniki:</span>
+                <ul class="list-disc list-inside space-y-1 text-slate-300">
+                  <template x-for="factor in (activeExt?.key_factors || [])">
+                    <li x-text="factor"></li>
+                  </template>
+                  <template x-if="!(activeExt?.key_factors?.length)">
+                    <li class="text-slate-500 italic">Brak czynników</li>
+                  </template>
+                </ul>
+              </div>
+
+              <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2">
+                <span class="text-xs font-bold text-slate-400 block">Warunki Konieczne:</span>
+                <ul class="list-disc list-inside space-y-1 text-slate-300">
+                  <template x-for="req in (activeExt?.requirements || [])">
+                    <li x-text="req"></li>
+                  </template>
+                  <template x-if="!(activeExt?.requirements?.length)">
+                    <li class="text-slate-500 italic">Brak specyficznych warunków</li>
+                  </template>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Zwijany Surowy JSON (Debug & Audyt) -->
+            <div class="border border-slate-800 rounded-xl overflow-hidden bg-slate-950/70">
+              <div class="px-4 py-2.5 bg-slate-950 border-b border-slate-800/80 flex items-center justify-between cursor-pointer hover:bg-slate-900 transition" @click="showRawJson = !showRawJson">
+                <div class="flex items-center space-x-2 text-xs font-semibold text-slate-400">
+                  <span class="text-sm font-mono text-blue-400" x-text="showRawJson ? '▼' : '▶'"></span>
+                  <span>🛠️ Surowy Obiekt JSON Modelu (extracted_data)</span>
+                  <span class="text-[10px] text-slate-500 font-mono">(Debug & Audyt AI)</span>
+                </div>
+                <div class="flex items-center space-x-2" @click.stop>
+                  <button @click="copyRawJson()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[11px] font-semibold transition flex items-center space-x-1 border border-slate-700" title="Skopiuj surowy JSON do schowka">
+                    <span>📋 Kopiuj JSON</span>
+                  </button>
+                  <button @click="showRawJson = !showRawJson" class="text-xs text-slate-400 hover:text-slate-200 px-1.5 py-0.5 rounded">
+                    <span x-text="showRawJson ? 'Zwiń' : 'Rozwiń'"></span>
+                  </button>
+                </div>
+              </div>
+              <div x-show="showRawJson" x-transition class="p-3.5 bg-slate-950/90">
+                <pre class="bg-slate-950 p-3 rounded-lg border border-slate-800 text-[11px] text-emerald-400 font-mono overflow-x-auto whitespace-pre-wrap max-h-72" x-text="JSON.stringify(activeExt || {}, null, 2)"></pre>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </template>
+
+      <!-- Stopka modala -->
+      <div class="px-6 py-3 border-t border-slate-800 bg-slate-800/40 flex justify-between items-center">
+        <a :href="activeDeal?.url || '#'" target="_blank" class="text-xs text-blue-400 hover:underline flex items-center space-x-1">
+          <span>Otwórz źródłową stronę oferty</span>
+          <span>↗</span>
+        </a>
+        <button @click="isDetailModalOpen = false" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold transition">
+          Zamknij
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL DODAWANIA NOWEJ KATEGORII                                           -->
+  <!-- ========================================================================= -->
+  <div x-show="isNewCategoryModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm" @keydown.escape.window="isNewCategoryModalOpen = false">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden" @click.outside="isNewCategoryModalOpen = false">
+      <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-800/60">
+        <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+          <span>➕ Utwórz Nową Kategorię</span>
+        </h3>
+        <button @click="isNewCategoryModalOpen = false" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition">✕</button>
+      </div>
+
+      <div class="p-6 space-y-4 text-xs">
+        <div class="grid grid-cols-3 gap-3">
+          <div class="space-y-1">
+            <label class="text-[10px] font-bold uppercase text-slate-400 block">Ikona</label>
+            <input type="text" x-model="newCategoryForm.icon" maxlength="4" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-center text-lg text-white">
+          </div>
+          <div class="col-span-2 space-y-1">
+            <label class="text-[10px] font-bold uppercase text-slate-400 block">Klucz ID (unikalny)</label>
+            <input type="text" x-model="newCategoryForm.id" placeholder="np. cloud_hosting" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white font-mono placeholder-slate-600">
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <label class="text-[10px] font-bold uppercase text-slate-400 block">Nazwa Wyświetlana</label>
+          <input type="text" x-model="newCategoryForm.label" placeholder="np. Hosting & Usługi Cloud" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-600">
+        </div>
+
+        <div class="space-y-1">
+          <label class="text-[10px] font-bold uppercase text-slate-400 block">Opis Domenowy (dla analizy)</label>
+          <input type="text" x-model="newCategoryForm.description" placeholder="np. Serwery VPS, chmury obliczeniowe" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-600">
+        </div>
+
+        <div class="p-3.5 bg-slate-950 border border-slate-800 rounded-xl space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-300">Wysyłaj alerty na Telegram:</span>
+            <input type="checkbox" x-model="newCategoryForm.telegram_enabled" class="w-4 h-4 rounded accent-emerald-600 cursor-pointer">
+          </div>
+          <div class="space-y-1 pt-1 border-t border-slate-800/80" x-show="newCategoryForm.telegram_enabled">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-400 font-mono">Minimalny Deal Score dla alertu:</span>
+              <span class="font-bold font-mono text-emerald-400" x-text="newCategoryForm.min_score + ' / 100'"></span>
+            </div>
+            <input type="range" min="1" max="100" x-model.number="newCategoryForm.min_score" class="w-full accent-emerald-500 cursor-pointer">
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-3 border-t border-slate-800 bg-slate-800/40 flex justify-end space-x-2">
+        <button @click="isNewCategoryModalOpen = false" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold transition">
+          Anuluj
+        </button>
+        <button @click="addNewCategory()" class="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold transition flex items-center space-x-1 shadow-lg shadow-blue-600/30">
+          <span>➕ Utwórz Kategorię</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stopka główna -->
+  <footer class="border-t border-slate-800 py-6 text-center text-xs text-slate-500 font-mono">
+    n8n Workflow Engineering • proc_001_deals_radar • Alpine.js + Tailwind CDN • Zero Hallucination
+  </footer>
+
+  <!-- ========================================================================= -->
+  <!-- LOGIKA KOMPONENTU ALFINE.JS (dealsApp)                                   -->
+  <!-- ========================================================================= -->
+  <script>
+    document.addEventListener('alpine:init', () => {
+      Alpine.data('dealsApp', () => ({
+        // Stan nawigacji i zakładek
+        activeTab: 'stream',
+
+        // Statystyki
+        stats: {
+          total: 0,
+          new: 0,
+          evaluated: 0,
+          notified: 0,
+          telegram_notified: 0,
+          digest_notified: 0,
+          ignored: 0,
+          eval_errors: 0
+        },
+        queueStats: {
+          NEW: 0,
+          EVALUATED: 0,
+          NOTIFIED: 0,
+          IGNORED: 0
+        },
+
+        // Dane tabeli
+        deals: [],
+        alertDeals: [],
+        selectedIds: [],
+        isLoading: false,
+        loadingAlerts: false,
+        isBulkActionRunning: false,
+        evaluatingId: null,
+
+        // Paginacja
+        limit: 25,
+        sortOption: 'id-desc',
+        pagination: {
+          total: 0,
+          page: 1,
+          limit: 25,
+          totalPages: 1
+        },
+
+        // Filtry
+        filters: {
+          search: '',
+          status: '',
+          category: '',
+          source: '',
+          timeRange: '',
+          minScore: ''
+        },
+
+        // Stan akcji pipeline
+        actionLoading: {
+          ingest: false,
+          drain: false,
+          evalBatch: false,
+          route: false
+        },
+
+        // Modal szczegółów & Korekta HITL
+        isDetailModalOpen: false,
+        showRawJson: false,
+        activeDeal: null,
+        activeExt: {},
+        isEditMode: false,
+        isSavingOverride: false,
+        isSendingTelegram: false,
+        editForm: {
+          deal_score: 50,
+          category: 'other',
+          deal_type: 'other',
+          is_price_error: false,
+          status: 'EVALUATED',
+          summary_pl: '',
+          promo_price: '',
+          regular_price: '',
+          discount_pct: null,
+          coupon_code: '',
+          merchant: '',
+          verdict_rationale: ''
+        },
+
+        // Ustawienia Telegrama
+        telegramSettings: {
+          telegram_chat_id: '',
+          telegram_bot_token: '',
+          telegram_bot_token_configured: false
+        },
+        isSavingSettings: false,
+        isTestingTelegram: false,
+
+        // Macierz Zdrowia & Kontrola Potoku (Etap 3)
+        healthMatrix: {
+          timestamp: null,
+          services: {}
+        },
+        isLoadingHealth: false,
+        pipelineActivity: [],
+        isResettingErrors: false,
+
+        // Kategorie i Źródła Feedu
+        categories: [],
+        feeds: [],
+        isSavingCategories: false,
+        isSavingFeeds: false,
+        isNewCategoryModalOpen: false,
+        newCategoryForm: {
+          id: '',
+          label: '',
+          icon: '🏷️',
+          color: 'blue',
+          min_score: 80,
+          telegram_enabled: true,
+          description: ''
+        },
+
+        // Inicjalizacja
+        async init() {
+          await this.loadAll();
+          await this.loadCategories();
+          await this.loadFeeds();
+          await this.loadTelegramSettings();
+          await this.loadHealthMatrix();
+          await this.loadPipelineActivity();
+        },
+
+        async loadAll() {
+          await Promise.all([
+            this.loadStats(),
+            this.loadDeals(1),
+            this.loadQueueStats(),
+            this.loadAlertsOnly()
+          ]);
+        },
+
+        // 1. Pobieranie statystyk
+        async loadStats() {
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/stats');
+            if (res.ok) {
+              const data = await res.json();
+              this.stats = {
+                total: parseInt(data.total) || 0,
+                new: parseInt(data.new) || 0,
+                evaluated: parseInt(data.evaluated) || 0,
+                notified: parseInt(data.notified) || 0,
+                telegram_notified: parseInt(data.telegram_notified) || 0,
+                digest_notified: parseInt(data.digest_notified || data.planka_notified) || 0,
+                ignored: parseInt(data.ignored) || 0,
+                eval_errors: parseInt(data.eval_errors) || 0
+              };
+            }
+          } catch (err) {
+            console.error('Błąd loadStats:', err);
+          }
+        },
+
+        // 2. Pobieranie statystyk kolejki
+        async loadQueueStats() {
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/queue-stats');
+            if (res.ok) {
+              this.queueStats = await res.json();
+            }
+          } catch (err) {
+            console.error('Błąd loadQueueStats:', err);
+          }
+        },
+
+        // 3. Pobieranie ofert ze stronicowaniem i filtrami
+        async loadDeals(page = 1) {
+          this.isLoading = true;
+          const [sortBy, sortOrder] = this.sortOption.split('-');
+
+          const params = new URLSearchParams({
+            page: page,
+            limit: this.limit,
+            sort_by: sortBy,
+            sort_order: sortOrder
+          });
+
+          if (this.filters.status) params.set('status', this.filters.status);
+          if (this.filters.category) params.set('category', this.filters.category);
+          if (this.filters.source) params.set('source', this.filters.source);
+          if (this.filters.timeRange) params.set('time_range', this.filters.timeRange);
+          if (this.filters.minScore) params.set('min_score', this.filters.minScore);
+          if (this.filters.search.trim()) params.set('search', this.filters.search.trim());
+
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/deals?' + params.toString());
+            if (res.ok) {
+              const data = await res.json();
+              this.deals = data.data || [];
+              this.pagination = data.pagination || { total: 0, page: 1, limit: this.limit, totalPages: 1 };
+            } else {
+              SharedKit.showToast('Błąd pobierania ofert', 'error');
+            }
+          } catch (err) {
+            SharedKit.showToast(`Błąd sieci: ${err.message}`, 'error');
+          } finally {
+            this.isLoading = false;
+          }
+        },
+
+        // 4. Pobieranie wyłącznie alertów Telegrama
+        async loadAlertsOnly() {
+          this.loadingAlerts = true;
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/deals?status=NOTIFIED_TG&limit=100&sort_by=id&sort_order=desc');
+            if (res.ok) {
+              const data = await res.json();
+              this.alertDeals = data.data || [];
+            }
+          } catch (err) {
+            SharedKit.showToast('Błąd pobierania alertów', 'error');
+          } finally {
+            this.loadingAlerts = false;
+          }
+        },
+
+        // Szybkie filtrowanie z kafelków
+        filterByQuickStatus(status) {
+          this.filters.status = status;
+          this.loadDeals(1);
+        },
+
+        resetFilters() {
+          this.filters = {
+            search: '',
+            status: '',
+            category: '',
+            source: '',
+            timeRange: '',
+            minScore: ''
+          };
+          this.sortOption = 'id-desc';
+          this.loadDeals(1);
+        },
+
+        changePage(p) {
+          if (p < 1 || p > this.pagination.totalPages) return;
+          this.loadDeals(p);
+        },
+
+        get paginationInfo() {
+          const total = this.pagination.total;
+          const page = this.pagination.page;
+          const limit = this.pagination.limit;
+          const start = total === 0 ? 0 : (page - 1) * limit + 1;
+          const end = Math.min(page * limit, total);
+          return { start, end };
+        },
+
+        // Zaznaczanie wielu elementów
+        toggleItemSelect(id, checked) {
+          if (checked) {
+            if (!this.selectedIds.includes(id)) this.selectedIds.push(id);
+          } else {
+            this.selectedIds = this.selectedIds.filter(i => i !== id);
+          }
+        },
+
+        toggleSelectAll(checked) {
+          if (checked) {
+            this.selectedIds = this.deals.map(d => d.id);
+          } else {
+            this.selectedIds = [];
+          }
+        },
+
+        isAllSelected() {
+          return this.deals.length > 0 && this.selectedIds.length === this.deals.length;
+        },
+
+        // 5. Akcje operatorskie n8n
+        async triggerIngest() {
+          this.actionLoading.ingest = true;
+          SharedKit.showToast('Uruchamianie ingestii RSS w n8n...', 'info', 2000);
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/actions/ingest', { method: 'POST' });
+            if (res.ok) {
+              const data = await res.json();
+              SharedKit.showToast(`Pomyślnie dodano ${data.inserted || 0} nowych ofert!`, 'success');
+              await this.loadAll();
+            } else {
+              SharedKit.showToast('Błąd wywołania ingestii', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.actionLoading.ingest = false;
+          }
+        },
+
+        async triggerDrainQueue() {
+          this.actionLoading.drain = true;
+          SharedKit.showToast('Uruchamianie pętli Queue Drainer (Workflow D)...', 'info', 2500);
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/actions/drain-queue', { method: 'POST' });
+            if (res.ok) {
+              const data = await res.json();
+              SharedKit.showToast(data.message || 'Workflow D został uruchomiony', 'success');
+              await this.loadAll();
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.actionLoading.drain = false;
+          }
+        },
+
+        async triggerBatchEval() {
+          this.actionLoading.evalBatch = true;
+          SharedKit.showToast('Zlecanie oceny partii ofert w n8n (Workflow B)...', 'info', 2000);
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/actions/evaluate-batch', { method: 'POST' });
+            if (res.ok) {
+              const data = await res.json();
+              SharedKit.showToast(data.message || 'Workflow B started', 'success');
+              await this.loadAll();
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.actionLoading.evalBatch = false;
+          }
+        },
+
+        async triggerRouter() {
+          this.actionLoading.route = true;
+          SharedKit.showToast('Uruchamianie routera powiadomień n8n (Workflow C)...', 'info', 2000);
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/actions/route', { method: 'POST' });
+            if (res.ok) {
+              const data = await res.json();
+              SharedKit.showToast(data.message || 'Router uruchomiony', 'success');
+              await this.loadAll();
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.actionLoading.route = false;
+          }
+        },
+
+        async evaluateSingle(id) {
+          this.evaluatingId = id;
+          SharedKit.showToast(`Zlecanie oceny dla oferty #${id}...`, 'info', 1500);
+          try {
+            const res = await fetch(`/api/proc_001_deals_radar/actions/evaluate/${id}`, { method: 'POST' });
+            if (res.ok) {
+              SharedKit.showToast(`Zlecono ocenę oferty #${id}`, 'success');
+              await this.loadAll();
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.evaluatingId = null;
+          }
+        },
+
+        async bulkEvaluate() {
+          if (!this.selectedIds.length) return;
+          this.isBulkActionRunning = true;
+          SharedKit.showToast(`Zlecanie oceny dla ${this.selectedIds.length} ofert...`, 'info', 2000);
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/actions/bulk-evaluate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ids: this.selectedIds })
+            });
+            if (res.ok) {
+              SharedKit.showToast(`Zlecono ocenę dla ${this.selectedIds.length} ofert`, 'success');
+              this.selectedIds = [];
+              await this.loadAll();
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.isBulkActionRunning = false;
+          }
+        },
+
+        async bulkSetStatus(status) {
+          if (!this.selectedIds.length) return;
+          this.isBulkActionRunning = true;
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/actions/bulk-status', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ids: this.selectedIds, status: status })
+            });
+            if (res.ok) {
+              SharedKit.showToast(`Zaktualizowano status ${this.selectedIds.length} ofert na: ${status}`, 'success');
+              this.selectedIds = [];
+              await this.loadAll();
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.isBulkActionRunning = false;
+          }
+        },
+
+        // Kopiowanie kodu rabatowego
+        copyCoupon(code) {
+          if (!code) return;
+          navigator.clipboard.writeText(code).then(() => {
+            SharedKit.showToast(`Skopiowano kupon: ${code}`, 'success', 2000);
+          }).catch(() => {
+            SharedKit.showToast(`Kupon: ${code}`, 'info');
+          });
+        },
+
+        // Inspekcja oferty w modalu
+        openInspection(deal) {
+          this.activeDeal = deal;
+          this.activeExt = this.getExt(deal);
+          this.showRawJson = false;
+          this.isEditMode = false;
+          this.initEditForm(deal);
+          this.isDetailModalOpen = true;
+        },
+
+        initEditForm(deal) {
+          const ext = this.getExt(deal);
+          this.editForm = {
+            deal_score: deal.deal_score ?? ext.deal_score ?? 50,
+            category: ext.category || 'other',
+            deal_type: deal.deal_type || ext.deal_type || 'other',
+            is_price_error: Boolean(ext.is_price_error || deal.deal_type === 'price_error'),
+            status: deal.status || 'EVALUATED',
+            summary_pl: ext.summary_pl || '',
+            promo_price: ext.promo_price || '',
+            regular_price: ext.regular_price || '',
+            discount_pct: ext.discount_pct != null ? ext.discount_pct : null,
+            coupon_code: ext.coupon_code || '',
+            merchant: ext.merchant || '',
+            verdict_rationale: ext.verdict_rationale || ''
+          };
+        },
+
+        toggleEditMode() {
+          this.isEditMode = !this.isEditMode;
+          if (this.isEditMode && this.activeDeal) {
+            this.initEditForm(this.activeDeal);
+          }
+        },
+
+        async saveDealOverride() {
+          if (!this.activeDeal) return;
+          this.isSavingOverride = true;
+          try {
+            const res = await fetch(`/api/proc_001_deals_radar/deals/${this.activeDeal.id}/update`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(this.editForm)
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+              SharedKit.showToast('Pomyślnie zaktualizowano ocenę oferty (HITL)', 'success');
+              const updatedDeal = data.deal;
+              this.activeDeal = updatedDeal;
+              this.activeExt = this.getExt(updatedDeal);
+              this.isEditMode = false;
+
+              // Zaktualizuj ofertę w pamięci tabeli
+              const idx = this.deals.findIndex(d => d.id === updatedDeal.id);
+              if (idx !== -1) {
+                this.deals[idx] = updatedDeal;
+              }
+
+              const alertIdx = this.alertDeals.findIndex(d => d.id === updatedDeal.id);
+              if (alertIdx !== -1) {
+                if (updatedDeal.telegram_sent) {
+                  this.alertDeals[alertIdx] = updatedDeal;
+                } else {
+                  this.alertDeals.splice(alertIdx, 1);
+                }
+              }
+
+              await this.loadStats();
+              await this.loadQueueStats();
+            } else {
+              SharedKit.showToast(data.error || 'Błąd zapisu korekty', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd sieci: ${e.message}`, 'error');
+          } finally {
+            this.isSavingOverride = false;
+          }
+        },
+
+        async copyTelegramAlert(deal) {
+          if (!deal) return;
+          try {
+            const res = await fetch(`/api/proc_001_deals_radar/deals/${deal.id}/telegram-preview`);
+            const data = await res.json();
+            if (res.ok && data.message) {
+              await navigator.clipboard.writeText(data.message);
+              SharedKit.showToast('📋 Skopiowano formatkę alertu Telegram do schowka!', 'success');
+            } else {
+              SharedKit.showToast('Nie udało się pobrać treści alertu', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          }
+        },
+
+        async sendTelegramNow(deal) {
+          if (!deal) return;
+          if (!confirm(`Czy na pewno chcesz natychmiast wysłać alert dla oferty:\n\n"${deal.title}"\n\nna podłączony kanał Telegram?`)) {
+            return;
+          }
+          this.isSendingTelegram = true;
+          try {
+            const res = await fetch(`/api/proc_001_deals_radar/deals/${deal.id}/notify-telegram`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' }
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+              SharedKit.showToast('🚀 Alert został pomyślnie wysłany na Telegram!', 'success');
+              deal.telegram_sent = true;
+              deal.status = 'NOTIFIED';
+              if (this.activeDeal && this.activeDeal.id === deal.id) {
+                this.activeDeal.telegram_sent = true;
+                this.activeDeal.status = 'NOTIFIED';
+              }
+              await this.loadAlertsOnly();
+              await this.loadStats();
+              await this.loadQueueStats();
+            } else {
+              if (res.status === 400 && data.error && data.error.includes('TELEGRAM_BOT_TOKEN')) {
+                SharedKit.showToast('⚠️ Brak tokenu bota! Skonfiguruj TELEGRAM_BOT_TOKEN w zakładce "Reguły Alertów & Ustawienia".', 'warning', 6000);
+              } else {
+                SharedKit.showToast(data.error || 'Błąd wysyłki Telegram', 'error');
+              }
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd sieci: ${e.message}`, 'error');
+          } finally {
+            this.isSendingTelegram = false;
+          }
+        },
+
+        async loadTelegramSettings() {
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/settings');
+            if (res.ok) {
+              const data = await res.json();
+              this.telegramSettings.telegram_chat_id = data.telegram_chat_id || '';
+              this.telegramSettings.telegram_bot_token_configured = Boolean(data.telegram_bot_token_configured);
+            }
+          } catch (e) {
+            console.error('Błąd pobierania ustawień:', e);
+          }
+        },
+
+        async saveTelegramSettings() {
+          this.isSavingSettings = true;
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/settings', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                telegram_chat_id: this.telegramSettings.telegram_chat_id,
+                telegram_bot_token: this.telegramSettings.telegram_bot_token || undefined
+              })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+              SharedKit.showToast('Ustawienia Telegrama zostały pomyślnie zapisane!', 'success');
+              this.telegramSettings.telegram_bot_token = '';
+              await this.loadTelegramSettings();
+            } else {
+              SharedKit.showToast(data.error || 'Błąd zapisu ustawień', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.isSavingSettings = false;
+          }
+        },
+
+        async testTelegramConnection() {
+          this.isTestingTelegram = true;
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/settings/test-telegram', {
+              method: 'POST'
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+              SharedKit.showToast('Wiadomość testowa została pomyślnie wysłana na Telegram!', 'success');
+            } else {
+              SharedKit.showToast(data.error || 'Błąd testu połączenia', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd sieci: ${e.message}`, 'error');
+          } finally {
+            this.isTestingTelegram = false;
+          }
+        },
+
+        // =====================================================================
+        // ETAP 3: HEALTH MATRIX & PIPELINE ACTIVITY
+        // =====================================================================
+
+        async loadHealthMatrix() {
+          this.isLoadingHealth = true;
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/health-matrix');
+            if (res.ok) {
+              const data = await res.json();
+              this.healthMatrix = data;
+            }
+          } catch (e) {
+            console.error('Błąd badania health-matrix:', e);
+          } finally {
+            this.isLoadingHealth = false;
+          }
+        },
+
+        async loadPipelineActivity() {
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/activity');
+            if (res.ok) {
+              const data = await res.json();
+              this.pipelineActivity = data.activity || [];
+            }
+          } catch (e) {
+            console.error('Błąd pobierania aktywności potoku:', e);
+          }
+        },
+
+        async resetAiErrors() {
+          if (!confirm(`Czy na pewno chcesz przywrócić wszystkie oferty z błędem analizy (${this.stats.eval_errors || 0}) do bufora NEW, aby model LLM spróbował ocenić je ponownie?`)) {
+            return;
+          }
+          this.isResettingErrors = true;
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/actions/reset-errors', {
+              method: 'POST'
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+              SharedKit.showToast(data.message || 'Zresetowano błędy AI', 'success');
+              await this.loadAll();
+              await this.loadPipelineActivity();
+            } else {
+              SharedKit.showToast(data.error || 'Błąd resetowania błędów', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.isResettingErrors = false;
+          }
+        },
+
+        // =====================================================================
+        // ZARZĄDZANIE KATEGORIAMI I ŹRÓDŁAMI FEEDÓW RSS
+        // =====================================================================
+
+        async loadCategories() {
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/categories');
+            if (res.ok) {
+              this.categories = await res.json();
+            }
+          } catch (e) {
+            console.error('Błąd pobierania kategorii:', e);
+          }
+        },
+
+        async saveCategories() {
+          this.isSavingCategories = true;
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/categories', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(this.categories)
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+              SharedKit.showToast('Kategorie i reguły alertów zostały pomyślnie zapisane!', 'success');
+              await this.loadCategories();
+            } else {
+              SharedKit.showToast(data.error || 'Błąd zapisu kategorii', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.isSavingCategories = false;
+          }
+        },
+
+        openNewCategoryModal() {
+          this.newCategoryForm = {
+            id: '',
+            label: '',
+            icon: '🏷️',
+            color: 'blue',
+            min_score: 80,
+            telegram_enabled: true,
+            description: ''
+          };
+          this.isNewCategoryModalOpen = true;
+        },
+
+        addNewCategory() {
+          const id = (this.newCategoryForm.id || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+          if (!id) {
+            SharedKit.showToast('Podaj poprawny klucz ID kategorii (np. cloud_hosting)', 'error');
+            return;
+          }
+          if (this.categories.some(c => c.id === id)) {
+            SharedKit.showToast('Kategoria o tym kluczu ID już istnieje', 'error');
+            return;
+          }
+          if (!this.newCategoryForm.label.trim()) {
+            SharedKit.showToast('Podaj nazwę wyświetlaną kategorii', 'error');
+            return;
+          }
+
+          this.categories.push({
+            id: id,
+            label: this.newCategoryForm.label.trim(),
+            icon: this.newCategoryForm.icon || '🏷️',
+            color: this.newCategoryForm.color || 'blue',
+            min_score: parseInt(this.newCategoryForm.min_score) || 80,
+            telegram_enabled: Boolean(this.newCategoryForm.telegram_enabled),
+            is_system: false,
+            description: (this.newCategoryForm.description || '').trim()
+          });
+
+          this.isNewCategoryModalOpen = false;
+          this.saveCategories();
+        },
+
+        deleteCategory(id) {
+          if (!confirm(`Czy na pewno chcesz usunąć kategorię "${id}"?`)) return;
+          this.categories = this.categories.filter(c => c.id !== id);
+          this.saveCategories();
+        },
+
+        async loadFeeds() {
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/feeds');
+            if (res.ok) {
+              this.feeds = await res.json();
+            }
+          } catch (e) {
+            console.error('Błąd pobierania źródeł feedu:', e);
+          }
+        },
+
+        async saveFeeds() {
+          this.isSavingFeeds = true;
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/feeds', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(this.feeds)
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+              SharedKit.showToast('Konfiguracja źródeł RSS została pomyślnie zapisana!', 'success');
+              await this.loadFeeds();
+            } else {
+              SharedKit.showToast(data.error || 'Błąd zapisu źródeł', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd: ${e.message}`, 'error');
+          } finally {
+            this.isSavingFeeds = false;
+          }
+        },
+
+        copyRawJson() {
+          const jsonStr = JSON.stringify(this.activeExt || {}, null, 2);
+          navigator.clipboard.writeText(jsonStr).then(() => {
+            SharedKit.showToast('Skopiowano JSON do schowka!', 'success');
+          }).catch(() => {
+            SharedKit.showToast('Nie udało się skopiować do schowka', 'error');
+          });
+        },
+
+        getCategoryLabel(category) {
+          const found = this.categories.find(c => c.id === category);
+          if (found) return `${found.icon} ${found.label}`;
+          const map = {
+            ai_services: '🤖 Usługi & Subskrypcje AI',
+            hardware_it: '💻 Sprzęt IT & Podzespoły',
+            gaming: '🎮 Gry & Konsole',
+            electronics_rtv: '📺 Elektronika & RTV',
+            appliances_agd: '☕ Sprzęt Domowy / AGD',
+            other: '📦 Pozostałe / Inne',
+            error: '⚠️ Błąd Analizy'
+          };
+          return map[category] || category || 'Brak';
+        },
+
+        getCategoryTextClass(cat) {
+          const found = this.categories.find(c => c.id === cat);
+          const color = found?.color || 'slate';
+          const colorMap = {
+            purple: 'text-purple-400',
+            blue: 'text-blue-400',
+            pink: 'text-pink-400',
+            amber: 'text-amber-400',
+            orange: 'text-orange-400',
+            emerald: 'text-emerald-400',
+            rose: 'text-rose-400',
+            slate: 'text-slate-300'
+          };
+          return colorMap[color] || 'text-slate-400';
+        },
+
+        // Helpery formatowania i parsowania
+        getExt(deal) {
+          if (!deal || !deal.extracted_data) return {};
+          if (typeof deal.extracted_data === 'string') {
+            try { return JSON.parse(deal.extracted_data); } catch (e) { return {}; }
+          }
+          return deal.extracted_data;
+        },
+
+        hasExtractedData(deal) {
+          const ext = this.getExt(deal);
+          return ext && Object.keys(ext).length > 0;
+        },
+
+        isEvalError(deal) {
+          if (deal.deal_type === 'eval_error') return true;
+          const ext = this.getExt(deal);
+          return ext.eval_error === true || (ext.summary_pl && ext.summary_pl.includes('Błąd automatycznej'));
+        },
+
+        formatDate(isoStr) {
+          return SharedKit.formatDate(isoStr);
+        },
+
+        getSourceName(src) {
+          const names = {
+            pepper: 'Pepper',
+            mydealz: 'MyDealz',
+            hotukdeals: 'HotUKDeals',
+            reddit: 'Reddit'
+          };
+          return names[src] || src || 'Inne';
+        },
+
+        getSourceBadgeClass(src) {
+          const map = {
+            pepper: 'bg-orange-950/60 text-orange-300 border-orange-700/50',
+            mydealz: 'bg-blue-950/60 text-blue-300 border-blue-700/50',
+            hotukdeals: 'bg-red-950/60 text-red-300 border-red-700/50',
+            reddit: 'bg-amber-950/60 text-amber-300 border-amber-700/50'
+          };
+          return map[src] || 'bg-slate-800 text-slate-300 border-slate-700';
+        },
+
+        getCategoryBadgeHtml(deal) {
+          if (this.isEvalError(deal)) return '⚠️ BŁĄD';
+          const ext = this.getExt(deal);
+          const catKey = ext.category || '';
+          const found = this.categories.find(c => c.id === catKey);
+          if (found) {
+            let short = found.id.split('_')[0].toUpperCase();
+            if (found.id === 'ai_services') short = 'AI';
+            else if (found.id === 'hardware_it') short = 'IT';
+            else if (found.id === 'appliances_agd') short = 'AGD';
+            else if (found.id === 'electronics_rtv') short = 'RTV';
+            else if (found.id === 'gaming') short = 'GRY';
+            else if (found.id === 'other') short = 'INNE';
+            else if (found.id === 'tools_home') short = 'TOOLS';
+            else if (found.id === 'food_groceries') short = 'FOOD';
+            else if (found.id === 'fashion_clothing') short = 'MODA';
+            return `${found.icon || '🏷️'} ${short}`;
+          }
+          return catKey ? `📦 ${catKey.slice(0, 6).toUpperCase()}` : '📦 INNE';
+        },
+
+        getCategoryBadgeClass(deal) {
+          if (this.isEvalError(deal)) return 'bg-rose-950/60 text-rose-300 border-rose-700/50';
+          const ext = this.getExt(deal);
+          const catKey = ext.category || '';
+          const found = this.categories.find(c => c.id === catKey);
+          const color = found?.color || 'slate';
+          const colorMap = {
+            purple: 'bg-purple-950/60 text-purple-300 border-purple-700/50',
+            blue: 'bg-blue-950/60 text-blue-300 border-blue-700/50',
+            pink: 'bg-pink-950/60 text-pink-300 border-pink-700/50',
+            amber: 'bg-amber-950/60 text-amber-300 border-amber-700/50',
+            orange: 'bg-orange-950/60 text-orange-300 border-orange-700/50',
+            emerald: 'bg-emerald-950/60 text-emerald-300 border-emerald-700/50',
+            rose: 'bg-rose-950/60 text-rose-300 border-rose-700/50',
+            slate: 'bg-slate-800 text-slate-400 border-slate-700/50'
+          };
+          return colorMap[color] || 'bg-slate-800 text-slate-400 border-slate-700/50';
+        },
+
+        getScoreText(deal) {
+          if (this.isEvalError(deal)) return 'ERR';
+          return deal.deal_score != null ? deal.deal_score : '-';
+        },
+
+        getScoreBadgeClass(deal) {
+          if (this.isEvalError(deal)) return 'bg-rose-950/60 text-rose-400 border-rose-700/50';
+          const s = deal.deal_score;
+          if (s == null) return 'bg-slate-900 text-slate-500 border-slate-800';
+          if (s >= 80) return 'bg-emerald-950/60 text-emerald-300 border-emerald-500/50 shadow-sm shadow-emerald-500/20';
+          if (s >= 50) return 'bg-blue-950/60 text-blue-300 border-blue-500/40';
+          return 'bg-slate-900 text-slate-400 border-slate-800';
+        },
+
+        getStatusText(deal) {
+          if (this.isEvalError(deal)) return 'BŁĄD AI';
+          if (deal.status === 'NOTIFIED') {
+            return deal.telegram_sent ? 'TELEGRAM' : 'DIGEST';
+          }
+          return deal.status || 'NEW';
+        },
+
+        getStatusBadgeClass(deal) {
+          if (this.isEvalError(deal)) return 'bg-rose-500/10 text-rose-300 border-rose-500/30';
+          const s = deal.status;
+          if (s === 'NEW') return 'bg-amber-500/10 text-amber-300 border-amber-500/30';
+          if (s === 'EVALUATED') return 'bg-blue-500/10 text-blue-300 border-blue-500/30';
+          if (s === 'NOTIFIED') {
+            return deal.telegram_sent ? 'bg-sky-500/10 text-sky-300 border-sky-500/30' : 'bg-indigo-500/10 text-indigo-300 border-indigo-500/30';
+          }
+          if (s === 'IGNORED') return 'bg-slate-800 text-slate-400 border-slate-700';
+          return 'bg-slate-800 text-slate-300 border-slate-700';
+        }
+      }));
+    });
+  </script>
+</body>
+</html>

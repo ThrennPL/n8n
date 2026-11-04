@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DashboardModuleManifest",
+  "description": "Kontrakt manifestu modułu operatorskiego w Tools Dashboard Hub",
+  "type": "object",
+  "required": ["id", "name", "description", "icon", "version", "route", "apiPrefix"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^proc_[0-9]{3}_[a-z0-9_]+$",
+      "description": "Unikalny identyfikator procesu powiązany z processes/<process_id>"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 50,
+      "description": "Czytelna nazwa modułu wyświetlana w Hubie"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 200,
+      "description": "Zwięzły opis biznesowej roli procesu"
+    },
+    "icon": {
+      "type": "string",
+      "description": "Ikona emoji lub SVG symbolizująca proces (np. 🎯, 🧾, 🧠)"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Wersja semantyczna modułu"
+    },
+    "route": {
+      "type": "string",
+      "pattern": "^/modules/proc_[0-9]{3}_[a-z0-9_]+/$",
+      "description": "Ścieżka bazowa URL pod którą serwowany jest interfejs UI modułu"
+    },
+    "apiPrefix": {
+      "type": "string",
+      "pattern": "^/api/proc_[0-9]{3}_[a-z0-9_]+$",
+      "description": "Prefiks ścieżki dla dedykowanych endpointów API procesu"
+    },
+    "statusEndpoint": {
+      "type": "string",
+      "description": "Opcjonalny endpoint zwracający szybkie metryki do kafelka na stronie głównej Huba"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Tagi technologiczne / integracyjne (np. ['PostgreSQL', 'Telegram', 'Qdrant'])"
+    }
+  }
+}
+

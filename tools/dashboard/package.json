@@ -1,13 +1,12 @@
 {
-  "name": "deals-radar-dashboard",
-  "version": "1.0.0",
-  "description": "Lekki panel operatorski do podglądu ofert i wyzwalania akcji w Deals Radar",
-  "main": "server.js",
+  "name": "n8n-tools-dashboard-hub",
+  "version": "2.0.0",
+  "description": "Modułowy portal operatorski i hub narzędziowy dla procesów n8n",
+  "main": "core/hub-server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node core/hub-server.js"
   },
   "dependencies": {
     "pg": "^8.13.1"
   }
 }
-

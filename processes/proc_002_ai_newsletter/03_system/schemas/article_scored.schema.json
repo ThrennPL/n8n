@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ArticleScoredPayload",
+  "description": "Struktura odpowiedzi z lokalnego modelu AI oceniającego artykuł technologiczny",
+  "type": "object",
+  "properties": {
+    "score": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "description": "Ocena merytoryczna artykułu w skali od 1 do 10"
+    },
+    "reasoning": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 500,
+      "description": "Jednozdaniowe uzasadnienie oceny w języku polskim"
+    }
+  },
+  "required": ["score", "reasoning"],
+  "additionalProperties": false
+}
+

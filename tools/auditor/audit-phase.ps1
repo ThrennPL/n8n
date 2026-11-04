@@ -9,20 +9,34 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path "$PSScriptRoot\..\..").Path
-$processDir = Join-Path $repoRoot "processes\$Process"
+
+# 0. Rozpoznanie celu: proces biznesowy (processes/) vs komponent narzędziowy (tools/)
+$targetDir = $null
+$entityType = "Proces Biznesowy"
+
+if (Test-Path (Join-Path $repoRoot "processes\$Process")) {
+    $targetDir = Join-Path $repoRoot "processes\$Process"
+    $entityType = "Proces Biznesowy (processes/$Process)"
+} elseif ($Process -eq "tools_dashboard_hub" -or $Process -eq "dashboard" -or (Test-Path (Join-Path $repoRoot "tools\$Process"))) {
+    if (Test-Path (Join-Path $repoRoot "tools\$Process")) {
+        $targetDir = Join-Path $repoRoot "tools\$Process"
+    } else {
+        $targetDir = Join-Path $repoRoot "tools\dashboard"
+    }
+    $entityType = "Komponent Narzędziowy ($targetDir)"
+} else {
+    Write-Host "[BLAD KRYTYCZNY] Nie odnaleziono procesu ani komponentu o nazwie: $Process" -ForegroundColor Red
+    exit 1
+}
+
 $errors = @()
 $warnings = @()
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host " [AUDYT FAZY SDLC] Proces: $Process | Faza: $Phase" -ForegroundColor Cyan
+Write-Host " [AUDYT FAZY SDLC] Obiekt: $Process ($entityType) | Faza: $Phase" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
-if (-not (Test-Path $processDir)) {
-    Write-Host "[BLAD KRYTYCZNY] Katalog procesu nie istnieje: $processDir" -ForegroundColor Red
-    exit 1
-}
-
-# 1. Sprawdzenie akceptacji fazy poprzedzajacej w APPROVALS.md
+# 1. Sprawdzenie akceptacji fazy poprzedzającej w APPROVALS.md
 $approvalsFile = Join-Path $repoRoot "APPROVALS.md"
 if ($Phase -ne "01" -and (Test-Path $approvalsFile)) {
     $prevPhaseNum = [int]$Phase - 1
@@ -34,21 +48,28 @@ if ($Phase -ne "01" -and (Test-Path $approvalsFile)) {
     }
 }
 
-# 2. Weryfikacja fizycznego istnienia plikow
+# 2. Weryfikacja fizycznego istnienia plików
 $phaseSubdir = switch ($Phase) {
     "01" { "01_business" }
     "02" { "02_architecture" }
     "03" { "03_system" }
     "04" { "04_development" }
 }
-$targetDir = Join-Path $processDir $phaseSubdir
+$phasePath = Join-Path $targetDir $phaseSubdir
 
-if (-not (Test-Path $targetDir)) {
-    $errors += "Brak wymaganego katalogu fazy: $phaseSubdir"
-} else {
-    $mdFiles = Get-ChildItem -Path $targetDir -Filter "*.md" -Recurse
+if (-not (Test-Path $phasePath)) {
+    # Fallback dla Fazy 04 w komponentach narzędziowych, jeśli kod źródłowy leży bezpośrednio w core/
+    if ($Phase -eq "04" -and (Test-Path (Join-Path $targetDir "core"))) {
+        $phasePath = Join-Path $targetDir "core"
+    } else {
+        $errors += "Brak wymaganego katalogu fazy: $phaseSubdir"
+    }
+}
 
-    if ($mdFiles.Count -eq 0) {
+if (Test-Path $phasePath) {
+    $mdFiles = Get-ChildItem -Path $phasePath -Filter "*.md" -Recurse
+
+    if ($mdFiles.Count -eq 0 -and $Phase -ne "04") {
         $errors += "Brak jakichkolwiek plikow specyfikacji (.md) w katalogu $phaseSubdir"
     }
 
@@ -57,18 +78,18 @@ if (-not (Test-Path $targetDir)) {
     foreach ($file in $specFiles) {
         $content = Get-Content $file.FullName -Raw -Encoding UTF8
 
-        # 2a. Weryfikacja pytan otwartych (?) w punktach specyfikacji
+        # 2a. Weryfikacja pytań otwartych (?) w punktach specyfikacji
         $openMatches = [regex]::Matches($content, '(?m)\*\*\s+\(\?\)')
         if ($openMatches.Count -gt 0) {
             $errors += "Plik $($file.Name) zawiera $($openMatches.Count) nierozstrzygnietych pytan (?). Wszystkie punkty musza miec status (D) lub (P) przed akceptacja!"
         }
 
-        # 2b. Weryfikacja cytatow twardego dowodu lub decyzji: ([PD]:raw/plik.md#quote="doslowny cytat")
+        # 2b. Weryfikacja cytatów twardego dowodu lub decyzji: ([PD]:raw/plik.md#quote="doslowny cytat")
         $proofMatches = [regex]::Matches($content, '\([PD]:raw\/([^#\)]+)#quote="([^"]+)"\)')
         foreach ($m in $proofMatches) {
             $rawRelPath = $m.Groups[1].Value
             $quote = $m.Groups[2].Value
-            $rawFullPath = Join-Path $processDir "raw\$rawRelPath"
+            $rawFullPath = Join-Path $targetDir "raw\$rawRelPath"
 
             if (-not (Test-Path $rawFullPath)) {
                 $errors += "Plik $($file.Name): wskazany dowod/zrodlo nie istnieje: raw/$rawRelPath"
@@ -80,7 +101,7 @@ if (-not (Test-Path $targetDir)) {
             }
         }
 
-        # 2c. Dla specyfikacji krokow: weryfikacja zasady AC -> T
+        # 2c. Dla specyfikacji kroków: weryfikacja zasady AC -> T
         $acMatches = [regex]::Matches($content, '\*\*AC\d+\*\*')
         foreach ($ac in $acMatches) {
             $acId = $ac.Value.Replace('*', '')
@@ -95,7 +116,7 @@ if (-not (Test-Path $targetDir)) {
 Write-Host ""
 if ($errors.Count -eq 0) {
     Write-Host "[AUDYT ZALICZONY] Wszystkie wymagania formalne fazy $Phase zostaly spelnione!" -ForegroundColor Green
-    Write-Host "Faza jest gotowa do wygenerowania review.md i formalnej akceptacji w APPROVALS.md." -ForegroundColor Green
+    Write-Host "Obiekt $Process spelnil kryteria jakosciowe fazy $Phase." -ForegroundColor Green
     exit 0
 } else {
     Write-Host "[AUDYT ODRZUCONY] Wykryto $($errors.Count) bledow blokujacych:" -ForegroundColor Red

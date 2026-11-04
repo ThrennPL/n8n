@@ -1,0 +1,567 @@
+{
+  "id": "5NgeVb6zC0Bko9mj",
+  "name": "Tygodniowy newssletter  AI - wysyłka",
+  "description": null,
+  "active": true,
+  "activeVersionId": "cd670964-2e37-4b7d-a10f-95df2fd20030",
+  "createdAt": "2026-10-17T20:05:16.718Z",
+  "updatedAt": "2026-11-04T11:21:40.393Z",
+  "isArchived": false,
+  "versionCounter": 111,
+  "sourceWorkflowId": null,
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const articles = $input.all().map(i => i.json);\n\nif (articles.length === 0) {\n  return {\n    json: {\n      articles_context: \"Brak artykułów spełniających kryteria w tym tygodniu.\",\n      total_found: 0,\n      unique_sources_count: 0,\n      article_ids: []\n    }\n  };\n}\n\nconst MAX_PER_SOURCE = 12;\nconst sourceCounts = {};\nconst filtered = [];\n\nfor (const art of articles) {\n  const feed = (art.feed_name || 'Inne').trim();\n  sourceCounts[feed] = (sourceCounts[feed] || 0);\n\n  if (sourceCounts[feed] < MAX_PER_SOURCE) {\n    filtered.push(art);\n    sourceCounts[feed]++;\n  }\n}\n\nconst formattedArticles = filtered.map((art, idx) => {\n  const title = art.title || \"Bez tytułu\";\n  const feed = art.feed_name || \"Źródło\";\n  const cat = art.category || \"Ogólne\";\n  const score = art.relevance_score || \"N/A\";\n  const link = art.link || \"\";\n  const content = art.ai_reasoning || art.content || \"\";\n\n  return `[${idx + 1}] Tytuł: ${title}\\nŹródło: ${feed} (${cat}) | Ocena: ${score}\\nLink: ${link}\\nStreszczenie: ${content}`;\n}).join(\"\\n\\n---\\n\\n\");\n\nconst uniqueSources = Object.keys(sourceCounts).filter(feed => sourceCounts[feed] > 0);\n\nreturn {\n  json: {\n    articles_context: formattedArticles,\n    total_found: filtered.length,\n    unique_sources_count: uniqueSources.length,\n    sources_summary: uniqueSources.map(s => `${s}: ${sourceCounts[s]}`).join(\", \"),\n    article_ids: filtered.map(a => a.id)\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -48
+      ],
+      "id": "e22c5257-1056-47c8-a63a-4b0b19d05f3d",
+      "name": "Format Context for Gemini"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Oto lista najlepiej ocenionych materiałów z ostatnich 7 dni (łącznie: {{ $json.total_found }} pozycji z {{ $json.unique_sources_count }} różnych źródeł: {{ $json.sources_summary }}). Przygotuj na ich podstawie newsletter:\n\n{{ $json.articles_context }}",
+        "options": {
+          "systemMessage": "Jesteś redaktorem cotygodniowego newslettera technologicznego w języku polskim.\nTworzysz profesjonalną, konkretną i czytelną selekcję najważniejszych wiadomości na podstawie dostarczonych artykułów.\n\nZasady:\n- Wybierz dokładnie 20 najważniejszych wiadomości (lub wszystkie, jeśli dostarczono mniej niż 20).\n- RÓŻNORODNOŚĆ ŹRÓDEŁ (KRYTYCZNE): \n  * W całym newsletterze MUSZĄ znaleźć się materiały z MINIMUM 3 RÓŻNYCH ŹRÓDEŁ (feedów).\n  * Żadne pojedyncze źródło nie może stanowić więcej niż 40% wszystkich pozycji w wydaniu.\n- Nie powtarzaj tej samej historii z różnych źródeł.\n- Wybieraj wydarzenia o realnym znaczeniu inżynieryjnym i biznesowym, unikaj drobnych łatek i szumu.\n- Preferuj twarde fakty, nazwy modeli, architekturę, liczby i konsekwencje.\n- Zachowaj rygorystycznie poniższy szablon Markdown.\n\n## Struktura odpowiedzi (Markdown):\n# Tech Weekly\n\n**W tym wydaniu:**  \nKrótkie wprowadzenie (1-2 zdania) wskazujące motyw przewodni tygodnia.\n\n---\n\n## 1. [Krótki tytuł po polsku]\n\n**Co się stało:**  \n1-2 zdania wyjaśniające najważniejszy fakt lub decyzję.\n\n**Dlaczego to ważne:**  \n1 zdanie wyjaśniające wpływ na inżynierię, rynek lub deweloperów.\n\n**Źródło:**  \n[Tytuł w oryginale](URL)\n\n---\n(Powtórz blok dla każdej wiadomości)\n\n## Na koniec\n1 zdanie podsumowujące najważniejszy trend tygodnia."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        224,
+        -48
+      ],
+      "id": "fe3d9d70-f974-4871-ab02-9b6e243e2818",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        144,
+        192
+      ],
+      "id": "964ac403-afca-49d5-a82b-87f8e09b392a",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "Svi4MDRS7yzpQm2F",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawMarkdown = $json.output || \"\";\n\nlet editorialNote = \"\";\ntry {\n  if ($('Webhook Dispatch').isExecuted && $('Webhook Dispatch').item.json.body && $('Webhook Dispatch').item.json.body.editorial_note) {\n    editorialNote = String($('Webhook Dispatch').item.json.body.editorial_note).trim();\n  }\n} catch(e) {}\n\nlet editorialBox = \"\";\nif (editorialNote) {\n  const formattedNote = editorialNote.replace(/\\n+/g, '<br/>');\n  editorialBox = `\n    <div style=\"background: linear-gradient(135deg, #fefce8 0%, #fef9c3 100%); border: 1px solid #fde047; border-left: 5px solid #eab308; padding: 20px 24px; margin-bottom: 24px; border-radius: 10px;\">\n      <div style=\"font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #a16207; margin-bottom: 6px;\">\n        ✍️ Słowo od Redaktora &bull; Grzegorz Majewski\n      </div>\n      <p style=\"margin: 0; font-size: 14px; line-height: 1.65; color: #713f12; font-style: italic;\">\n        ${formattedNote}\n      </p>\n    </div>\n  `;\n}\n\nfunction parseMarkdownToHtml(md) {\n  let html = md\n    .replace(/^\\`\\`\\`markdown\\s*/i, '')\n    .replace(/^\\`\\`\\`\\s*/i, '')\n    .replace(/\\`\\`\\`\\s*$/i, '')\n    .replace(/\\*\\*(.*?)\\*\\*/g, '<strong>$1</strong>')\n    .replace(/\\[(.*?)\\]\\((.*?)\\)/g, '<a href=\"$2\" target=\"_blank\" style=\"color: #6366f1; font-weight: 600; text-decoration: none;\">$1 &rarr;</a>');\n\n  const sections = html.split(/\\n---\\n|\\n---/);\n  let formattedBody = \"\";\n\n  for (let sec of sections) {\n    let cleanSec = sec.trim();\n    if (!cleanSec) continue;\n\n    // 1. Karta wstępu (W tym wydaniu)\n    if (cleanSec.includes(\"# Tech Weekly\") || cleanSec.includes(\"W tym wydaniu\")) {\n      const intro = cleanSec\n        .replace(/#\\s*Tech Weekly/gi, '')\n        .replace(/<strong>W tym wydaniu:<\\/strong>/gi, '')\n        .trim()\n        .replace(/\\n+/g, '<br/>');\n\n      formattedBody += `\n        <div style=\"background: linear-gradient(135deg, #f5f3ff 0%, #eef2ff 100%); border: 1px solid #c7d2fe; border-left: 5px solid #6366f1; padding: 20px 24px; margin-bottom: 28px; border-radius: 10px;\">\n          <div style=\"font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #4f46e5; margin-bottom: 6px;\">\n            ⚡ Executive Synthesis\n          </div>\n          <p style=\"margin: 0; font-size: 15px; line-height: 1.65; color: #1e1b4b; font-weight: 450;\">\n            ${intro}\n          </p>\n        </div>\n      `;\n      continue;\n    }\n\n    // 2. Karta podsumowania (Na koniec)\n    if (cleanSec.includes(\"## Na koniec\") || cleanSec.includes(\"Na koniec\")) {\n      const outro = cleanSec.replace(/##\\s*Na koniec/gi, '').replace(/Na koniec/gi, '').trim().replace(/\\n+/g, '<br/>');\n      formattedBody += `\n        <div style=\"background-color: #faf5ff; border: 1px dashed #d8b4fe; padding: 20px 24px; border-radius: 12px; margin-top: 28px; margin-bottom: 12px;\">\n          <span style=\"display: inline-block; background-color: #f3e8ff; color: #7e22ce; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 3px 8px; border-radius: 6px;\">\n            Radar &bull; Horyzont Tygodnia\n          </span>\n          <p style=\"margin: 10px 0 0 0; font-size: 14px; line-height: 1.65; color: #3b0764; font-style: italic;\">\n            ${outro}\n          </p>\n        </div>\n      `;\n      continue;\n    }\n\n    // 3. Karty artykułów\n    let titleMatch = cleanSec.match(/##\\s*(\\d+\\.?\\s*.*?)(?:\\n|$)/);\n    let cardTitle = titleMatch ? titleMatch[1].trim() : \"Wiadomość z rynku AI\";\n    let cardContent = cleanSec.replace(/##\\s*\\d+\\.?\\s*.*?(?:\\n|$)/, '').trim();\n\n    cardContent = cardContent\n      .replace(/<strong>Co się stało:<\\/strong>/gi, `\n        <div style=\"margin-top: 12px;\">\n          <span style=\"display: inline-block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; background-color: #e0e7ff; color: #3730a3; padding: 2px 7px; border-radius: 4px;\">Co się stało</span>\n          <div style=\"margin-top: 4px; color: #334155; font-size: 14px; line-height: 1.6;\">\n      `)\n      .replace(/<strong>Dlaczego to ważne:<\\/strong>/gi, `\n          </div>\n        </div>\n        <div style=\"margin-top: 14px;\">\n          <span style=\"display: inline-block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; background-color: #d1fae5; color: #065f46; padding: 2px 7px; border-radius: 4px;\">Dlaczego to ważne</span>\n          <div style=\"margin-top: 4px; color: #334155; font-size: 14px; line-height: 1.6;\">\n      `)\n      .replace(/<strong>Źródło:<\\/strong>/gi, `\n          </div>\n        </div>\n        <div style=\"margin-top: 16px; padding-top: 10px; border-top: 1px solid #f1f5f9; font-size: 13px; display: flex; align-items: center;\">\n          <span style=\"color: #94a3b8; font-size: 12px; margin-right: 6px;\">Źródło:</span>\n      `);\n\n    cardContent += \"</div>\";\n\n    formattedBody += `\n      <div style=\"background-color: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #4f46e5; border-radius: 12px; padding: 22px 24px; margin-bottom: 20px; box-shadow: 0 2px 4px -1px rgba(79, 70, 229, 0.04);\">\n        <h3 style=\"margin: 0 0 4px 0; font-size: 17px; font-weight: 700; color: #0f172a; line-height: 1.45;\">\n          ${cardTitle}\n        </h3>\n        ${cardContent}\n      </div>\n    `;\n  }\n\n  return formattedBody;\n}\n\nconst contentHtml = parseMarkdownToHtml(rawMarkdown);\nconst today = new Date().toLocaleDateString('pl-PL', { year: 'numeric', month: 'long', day: 'numeric' });\n\nconst fullEmailHtml = `\n<!DOCTYPE html>\n<html lang=\"pl\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>AI & Tech Digest</title>\n</head>\n<body style=\"margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;\">\n  <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"background-color: #f8fafc; padding: 36px 12px;\">\n    <tr>\n      <td align=\"center\">\n        <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width: 680px; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);\">\n          \n          <!-- Modern AI Header -->\n          <tr>\n            <td style=\"background: linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 100%); padding: 32px 36px;\">\n              <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\">\n                <tr>\n                  <td>\n                    <div style=\"display: inline-block; background-color: rgba(99, 102, 241, 0.25); border: 1px solid rgba(199, 210, 254, 0.35); padding: 4px 10px; border-radius: 20px; margin-bottom: 8px;\">\n                      <span style=\"font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #a5b4fc;\">Autonomous AI Digest</span>\n                    </div>\n                    <h1 style=\"margin: 2px 0 0 0; font-size: 25px; font-weight: 800; color: #ffffff; letter-spacing: -0.025em;\">\n                      AI Frontier & Systems Brief\n                    </h1>\n                  </td>\n                  <td align=\"right\" style=\"vertical-align: bottom;\">\n                    <span style=\"font-size: 12px; color: #c7d2fe; font-weight: 500; background-color: rgba(0,0,0,0.2); padding: 4px 10px; border-radius: 6px;\">\n                      ${today}\n                    </span>\n                  </td>\n                </tr>\n              </table>\n            </td>\n          </tr>\n\n          <!-- Newsletter Body -->\n          <tr>\n            <td style=\"padding: 32px 36px; background-color: #ffffff;\">\n              ${editorialBox}\n              ${contentHtml}\n            </td>\n          </tr>\n\n          <!-- Modern Footer -->\n          <tr>\n            <td style=\"background-color: #0f172a; padding: 28px 36px; text-align: center; border-top: 1px solid #1e293b;\">\n              <p style=\"margin: 0 0 6px 0; font-size: 13px; font-weight: 600; color: #f8fafc; letter-spacing: 0.01em;\">\n                AI Frontier & Systems Brief &bull; Grzegorz Majewski\n              </p>\n              <p style=\"margin: 0 0 14px 0; font-size: 12px; line-height: 1.55; color: #94a3b8;\">\n                Selekcja napędzana silnikiem wektorowym Qdrant i modelem Gemini.\n              </p>\n              <p style=\"margin: 0; font-size: 12px; color: #64748b;\">\n                <a href=\"https://www.linkedin.com/in/grzegorz-majewski-421306151/\" target=\"_blank\" style=\"color: #818cf8; text-decoration: none; font-weight: 600; margin: 0 8px;\">LinkedIn</a> &bull;\n                <a href=\"https://github.com/ThrennPL\" target=\"_blank\" style=\"color: #818cf8; text-decoration: none; font-weight: 600; margin: 0 8px;\">GitHub</a>\n              </p>\n            </td>\n          </tr>\n\n        </table>\n      </td>\n    </tr>\n  </table>\n</body>\n</html>\n`;\n\nreturn {\n  json: {\n    htmlEmail: fullEmailHtml,\n    subject: `AI Frontier & Systems Brief — ${today}`,\n    editorialNote: editorialNote || null\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        -48
+      ],
+      "id": "d22e642e-24af-4115-814d-d1af563539e7",
+      "name": "Render Email HTML"
+    },
+    {
+      "parameters": {
+        "sendTo": "gmajka1@wp.pl",
+        "subject": "={{ $('Render Email HTML').item.json.subject }}",
+        "message": "={{ $('Render Email HTML').item.json.htmlEmail }}",
+        "options": {
+          "appendAttribution": false,
+          "bccList": "={{ $('Webhook Dispatch').isExecuted && $('Webhook Dispatch').item.json.body.test_mode ? '' : $json.bcc_list }}",
+          "senderName": "Grzegorz Majewski"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        -48
+      ],
+      "id": "c903b1f1-86e5-49e5-b874-81514e617e7c",
+      "name": "Send a message",
+      "webhookId": "6c9daa94-268f-4ee1-8d22-5ec730dd5afe",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "v8cXeFHtG5ccvWT8",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -448,
+        -48
+      ],
+      "id": "95c4642e-6a83-4305-9310-554b5bebcc82",
+      "name": "Send Weekly Summary"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "newsletter-dispatch",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "node-webhook-dispatch",
+      "name": "Webhook Dispatch",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        80,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, title, content, link, feed_name, category, relevance_score, ai_reasoning FROM newsletter_articles WHERE status = 'APPROVED' AND sent_at IS NULL ORDER BY relevance_score DESC, created_at DESC LIMIT 40;",
+        "options": {}
+      },
+      "id": "node-fetch-approved-pg",
+      "name": "Fetch Approved Articles (PostgreSQL)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        340,
+        340
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "ixK5tYWyxjm8Bp0C",
+          "name": "Deals PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE newsletter_articles SET status = 'SENT', sent_at = NOW() WHERE id = ANY($1::int[]); INSERT INTO newsletter_editions (subject, html_body, articles_count, recipient_count, editorial_note) VALUES ($2, $3, $4, $5, $6);",
+        "options": {
+          "queryReplacement": "={{ [ $('Format Context for Gemini').item.json.article_ids, $('Render Email HTML').item.json.subject, $('Render Email HTML').item.json.htmlEmail, $('Format Context for Gemini').item.json.article_ids.length, $('Fetch Active Subscribers').item.json.recipient_count, $('Render Email HTML').item.json.editorialNote || null ] }}"
+        }
+      },
+      "id": "node-mark-sent-pg",
+      "name": "Mark Articles SENT (Postgres)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1480,
+        340
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "ixK5tYWyxjm8Bp0C",
+          "name": "Deals PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT string_agg(email, ', ') as bcc_list, count(*)::int as recipient_count FROM newsletter_subscribers WHERE is_active = TRUE;"
+      },
+      "id": "node-fetch-subscribers-pg",
+      "name": "Fetch Active Subscribers",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        816,
+        -48
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "ixK5tYWyxjm8Bp0C",
+          "name": "Deals PostgreSQL"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Send Weekly Summary": {
+      "main": [
+        [
+          {
+            "node": "Fetch Approved Articles (PostgreSQL)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Dispatch": {
+      "main": [
+        [
+          {
+            "node": "Fetch Approved Articles (PostgreSQL)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Approved Articles (PostgreSQL)": {
+      "main": [
+        [
+          {
+            "node": "Format Context for Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Context for Gemini": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Render Email HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Email HTML": {
+      "main": [
+        [
+          {
+            "node": "Fetch Active Subscribers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Mark Articles SENT (Postgres)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Active Subscribers": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Warsaw",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "staticData": {
+    "node:Send Weekly Summary": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "5NgeVb6zC0Bko9mj",
+      "projectId": "n37tXhV8oUG4ljF9",
+      "project": {
+        "id": "n37tXhV8oUG4ljF9",
+        "name": "Grzegorz Majewski <gmajka1@wp.pl>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "c420b226-bd57-4407-9ff3-0d9f4cb98767",
+        "createdAt": "2026-10-12T20:06:05.134Z",
+        "updatedAt": "2026-10-12T20:07:09.297Z"
+      },
+      "createdAt": "2026-10-17T20:05:16.721Z",
+      "updatedAt": "2026-10-17T20:05:16.721Z"
+    }
+  ],
+  "activeVersion": {
+    "versionId": "cd670964-2e37-4b7d-a10f-95df2fd20030",
+    "workflowId": "5NgeVb6zC0Bko9mj",
+    "nodes": [
+      {
+        "parameters": {
+          "method": "POST",
+          "url": "http://host.docker.internal:6333/collections/ai_news_loc/points/scroll",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={\n  \"filter\": {\n    \"must\": [\n      {\n        \"key\": \"metadata.relevance_score\",\n        \"range\": {\n          \"gte\": 8\n        }\n      }\n    ]\n  },\n  \"limit\": 150,\n  \"with_payload\": true\n}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          -224,
+          -48
+        ],
+        "id": "a87bd6ac-e79b-46b5-ab8d-eff72147c9c9",
+        "name": "HTTP Request"
+      },
+      {
+        "parameters": {
+          "jsCode": "const rawPoints = $json.result && $json.result.points ? $json.result.points : [];\n\nif (rawPoints.length === 0) {\n  return {\n    json: {\n      articles_context: \"Brak artykułów spełniających kryteria w tym tygodniu.\",\n      total_found: 0,\n      unique_sources_count: 0\n    }\n  };\n}\n\n// 1. Sortowanie wstępne malejąco wg oceny\nrawPoints.sort((a, b) => {\n  const scoreA = a.payload?.relevance_score || a.payload?.metadata?.relevance_score || 0;\n  const scoreB = b.payload?.relevance_score || b.payload?.metadata?.relevance_score || 0;\n  return scoreB - scoreA;\n});\n\n// 2. Twardy limit na źródło (np. max 10-12 artykułów od jednego wydawcy)\nconst MAX_PER_SOURCE = 12;\nconst sourceCounts = {};\nconst filteredPoints = [];\n\nfor (const p of rawPoints) {\n  const meta = p.payload || {};\n  const nested = meta.metadata || {};\n  const feed = (meta.feed_name || nested.feed_name || \"Nieznane\").trim();\n\n  sourceCounts[feed] = (sourceCounts[feed] || 0);\n\n  if (sourceCounts[feed] < MAX_PER_SOURCE) {\n    filteredPoints.push(p);\n    sourceCounts[feed]++;\n  }\n}\n\n// 3. Formatowanie do kontekstu dla AI Agenta\nconst formattedArticles = filteredPoints.map((p, idx) => {\n  const meta = p.payload || {};\n  const nested = meta.metadata || {};\n  \n  const title = meta.title || nested.title || \"Bez tytułu\";\n  const feed = meta.feed_name || nested.feed_name || \"Źródło\";\n  const cat = meta.category || nested.category || \"Ogólne\";\n  const score = meta.relevance_score || nested.relevance_score || \"N/A\";\n  const link = meta.link || nested.link || \"\";\n  const content = meta.content || nested.content || meta.pageContent || \"\";\n\n  return `[${idx + 1}] Tytuł: ${title}\\nŹródło: ${feed} (${cat}) | Ocena: ${score}\\nLink: ${link}\\nStreszczenie: ${content}`;\n}).join(\"\\n\\n---\\n\\n\");\n\nconst uniqueSources = Object.keys(sourceCounts).filter(feed => sourceCounts[feed] > 0);\n\nreturn {\n  json: {\n    articles_context: formattedArticles,\n    total_found: filteredPoints.length,\n    unique_sources_count: uniqueSources.length,\n    sources_summary: uniqueSources.map(s => `${s}: ${sourceCounts[s]}`).join(\", \")\n  }\n};"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          0,
+          -48
+        ],
+        "id": "e22c5257-1056-47c8-a63a-4b0b19d05f3d",
+        "name": "Code in JavaScript"
+      },
+      {
+        "parameters": {
+          "promptType": "define",
+          "text": "=Oto lista najlepiej ocenionych materiałów z ostatnich 7 dni (łącznie: {{ $json.total_found }} pozycji z {{ $json.unique_sources_count }} różnych źródeł: {{ $json.sources_summary }}). Przygotuj na ich podstawie newsletter:\n\n{{ $json.articles_context }}",
+          "options": {
+            "systemMessage": "Jesteś redaktorem cotygodniowego newslettera technologicznego w języku polskim.\nTworzysz profesjonalną, konkretną i czytelną selekcję najważniejszych wiadomości na podstawie dostarczonych artykułów.\n\nZasady:\n- Wybierz dokładnie 20 najważniejszych wiadomości (lub wszystkie, jeśli dostarczono mniej niż 20).\n- RÓŻNORODNOŚĆ ŹRÓDEŁ (KRYTYCZNE): \n  * W całym newsletterze MUSZĄ znaleźć się materiały z MINIMUM 3 RÓŻNYCH ŹRÓDEŁ (feedów).\n  * Żadne pojedyncze źródło nie może stanowić więcej niż 40% wszystkich pozycji w wydaniu.\n- Nie powtarzaj tej samej historii z różnych źródeł.\n- Wybieraj wydarzenia o realnym znaczeniu inżynieryjnym i biznesowym, unikaj drobnych łatek i szumu.\n- Preferuj twarde fakty, nazwy modeli, architekturę, liczby i konsekwencje.\n- Zachowaj rygorystycznie poniższy szablon Markdown.\n\n## Struktura odpowiedzi (Markdown):\n# Tech Weekly\n\n**W tym wydaniu:**  \nKrótkie wprowadzenie (1-2 zdania) wskazujące motyw przewodni tygodnia.\n\n---\n\n## 1. [Krótki tytuł po polsku]\n\n**Co się stało:**  \n1-2 zdania wyjaśniające najważniejszy fakt lub decyzję.\n\n**Dlaczego to ważne:**  \n1 zdanie wyjaśniające wpływ na inżynierię, rynek lub deweloperów.\n\n**Źródło:**  \n[Tytuł w oryginale](URL)\n\n---\n(Powtórz blok dla każdej wiadomości)\n\n## Na koniec\n1 zdanie podsumowujące najważniejszy trend tygodnia."
+          }
+        },
+        "type": "@n8n/n8n-nodes-langchain.agent",
+        "typeVersion": 3.1,
+        "position": [
+          224,
+          -48
+        ],
+        "id": "fe3d9d70-f974-4871-ab02-9b6e243e2818",
+        "name": "AI Agent"
+      },
+      {
+        "parameters": {
+          "options": {}
+        },
+        "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+        "typeVersion": 1.2,
+        "position": [
+          144,
+          192
+        ],
+        "id": "964ac403-afca-49d5-a82b-87f8e09b392a",
+        "name": "Google Gemini Chat Model",
+        "credentials": {
+          "googlePalmApi": {
+            "id": "Svi4MDRS7yzpQm2F",
+            "name": "Google Gemini(PaLM) Api account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "const rawMarkdown = $json.output || \"\";\n\nfunction parseMarkdownToHtml(md) {\n  let html = md\n    .replace(/^```markdown\\s*/i, '')\n    .replace(/^```\\s*/i, '')\n    .replace(/```\\s*$/i, '')\n    .replace(/\\*\\*(.*?)\\*\\*/g, '<strong>$1</strong>')\n    .replace(/\\[(.*?)\\]\\((.*?)\\)/g, '<a href=\"$2\" target=\"_blank\" style=\"color: #6366f1; font-weight: 600; text-decoration: none;\">$1 &rarr;</a>');\n\n  const sections = html.split(/\\n---\\n|\\n---/);\n  let formattedBody = \"\";\n\n  for (let sec of sections) {\n    let cleanSec = sec.trim();\n    if (!cleanSec) continue;\n\n    // 1. Karta wstępu (W tym wydaniu)\n    if (cleanSec.includes(\"# Tech Weekly\") || cleanSec.includes(\"W tym wydaniu\")) {\n      const intro = cleanSec\n        .replace(/#\\s*Tech Weekly/gi, '')\n        .replace(/<strong>W tym wydaniu:<\\/strong>/gi, '')\n        .trim()\n        .replace(/\\n+/g, '<br/>');\n\n      formattedBody += `\n        <div style=\"background: linear-gradient(135deg, #f5f3ff 0%, #eef2ff 100%); border: 1px solid #c7d2fe; border-left: 5px solid #6366f1; padding: 20px 24px; margin-bottom: 28px; border-radius: 10px;\">\n          <div style=\"font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #4f46e5; margin-bottom: 6px;\">\n            ⚡ Executive Synthesis\n          </div>\n          <p style=\"margin: 0; font-size: 15px; line-height: 1.65; color: #1e1b4b; font-weight: 450;\">\n            ${intro}\n          </p>\n        </div>\n      `;\n      continue;\n    }\n\n    // 2. Karta podsumowania (Na koniec)\n    if (cleanSec.includes(\"## Na koniec\") || cleanSec.includes(\"Na koniec\")) {\n      const outro = cleanSec.replace(/##\\s*Na koniec/gi, '').replace(/Na koniec/gi, '').trim().replace(/\\n+/g, '<br/>');\n      formattedBody += `\n        <div style=\"background-color: #faf5ff; border: 1px dashed #d8b4fe; padding: 20px 24px; border-radius: 12px; margin-top: 28px; margin-bottom: 12px;\">\n          <span style=\"display: inline-block; background-color: #f3e8ff; color: #7e22ce; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 3px 8px; border-radius: 6px;\">\n            Radar &bull; Horyzont Tygodnia\n          </span>\n          <p style=\"margin: 10px 0 0 0; font-size: 14px; line-height: 1.65; color: #3b0764; font-style: italic;\">\n            ${outro}\n          </p>\n        </div>\n      `;\n      continue;\n    }\n\n    // 3. Karty artykułów\n    let titleMatch = cleanSec.match(/##\\s*(\\d+\\.?\\s*.*?)(?:\\n|$)/);\n    let cardTitle = titleMatch ? titleMatch[1].trim() : \"Wiadomość z rynku AI\";\n    let cardContent = cleanSec.replace(/##\\s*\\d+\\.?\\s*.*?(?:\\n|$)/, '').trim();\n\n    cardContent = cardContent\n      .replace(/<strong>Co się stało:<\\/strong>/gi, `\n        <div style=\"margin-top: 12px;\">\n          <span style=\"display: inline-block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; background-color: #e0e7ff; color: #3730a3; padding: 2px 7px; border-radius: 4px;\">Co się stało</span>\n          <div style=\"margin-top: 4px; color: #334155; font-size: 14px; line-height: 1.6;\">\n      `)\n      .replace(/<strong>Dlaczego to ważne:<\\/strong>/gi, `\n          </div>\n        </div>\n        <div style=\"margin-top: 14px;\">\n          <span style=\"display: inline-block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; background-color: #d1fae5; color: #065f46; padding: 2px 7px; border-radius: 4px;\">Dlaczego to ważne</span>\n          <div style=\"margin-top: 4px; color: #334155; font-size: 14px; line-height: 1.6;\">\n      `)\n      .replace(/<strong>Źródło:<\\/strong>/gi, `\n          </div>\n        </div>\n        <div style=\"margin-top: 16px; padding-top: 10px; border-top: 1px solid #f1f5f9; font-size: 13px; display: flex; align-items: center;\">\n          <span style=\"color: #94a3b8; font-size: 12px; margin-right: 6px;\">Źródło:</span>\n      `);\n\n    cardContent += \"</div>\";\n\n    formattedBody += `\n      <div style=\"background-color: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #4f46e5; border-radius: 12px; padding: 22px 24px; margin-bottom: 20px; box-shadow: 0 2px 4px -1px rgba(79, 70, 229, 0.04);\">\n        <h3 style=\"margin: 0 0 4px 0; font-size: 17px; font-weight: 700; color: #0f172a; line-height: 1.45;\">\n          ${cardTitle}\n        </h3>\n        ${cardContent}\n      </div>\n    `;\n  }\n\n  return formattedBody;\n}\n\nconst contentHtml = parseMarkdownToHtml(rawMarkdown);\nconst today = new Date().toLocaleDateString('pl-PL', { year: 'numeric', month: 'long', day: 'numeric' });\n\nconst fullEmailHtml = `\n<!DOCTYPE html>\n<html lang=\"pl\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <title>AI & Tech Digest</title>\n</head>\n<body style=\"margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;\">\n  <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"background-color: #f8fafc; padding: 36px 12px;\">\n    <tr>\n      <td align=\"center\">\n        <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width: 680px; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);\">\n          \n          <!-- Modern AI Header -->\n          <tr>\n            <td style=\"background: linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 100%); padding: 32px 36px;\">\n              <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\">\n                <tr>\n                  <td>\n                    <div style=\"display: inline-block; background-color: rgba(99, 102, 241, 0.25); border: 1px solid rgba(199, 210, 254, 0.35); padding: 4px 10px; border-radius: 20px; margin-bottom: 8px;\">\n                      <span style=\"font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #a5b4fc;\">Autonomous AI Digest</span>\n                    </div>\n                    <h1 style=\"margin: 2px 0 0 0; font-size: 25px; font-weight: 800; color: #ffffff; letter-spacing: -0.025em;\">\n                      AI Frontier & Systems Brief\n                    </h1>\n                  </td>\n                  <td align=\"right\" style=\"vertical-align: bottom;\">\n                    <span style=\"font-size: 12px; color: #c7d2fe; font-weight: 500; background-color: rgba(0,0,0,0.2); padding: 4px 10px; border-radius: 6px;\">\n                      ${today}\n                    </span>\n                  </td>\n                </tr>\n              </table>\n            </td>\n          </tr>\n\n          <!-- Newsletter Body -->\n          <tr>\n            <td style=\"padding: 32px 36px; background-color: #ffffff;\">\n              ${contentHtml}\n            </td>\n          </tr>\n\n          <!-- Modern Footer -->\n          <tr>\n            <td style=\"background-color: #0f172a; padding: 28px 36px; text-align: center; border-top: 1px solid #1e293b;\">\n              <p style=\"margin: 0 0 6px 0; font-size: 13px; font-weight: 600; color: #f8fafc; letter-spacing: 0.01em;\">\n                AI Frontier & Systems Brief &bull; Grzegorz Majewski\n              </p>\n              <p style=\"margin: 0 0 14px 0; font-size: 12px; line-height: 1.55; color: #94a3b8;\">\n                Selekcja napędzana silnikiem wektorowym Qdrant i modelem Gemini.\n              </p>\n              <p style=\"margin: 0; font-size: 12px; color: #64748b;\">\n                <a href=\"[https://www.linkedin.com/in/grzegorz-majewski-421306151/](https://www.linkedin.com/in/grzegorz-majewski-421306151/)\" target=\"_blank\" style=\"color: #818cf8; text-decoration: none; font-weight: 600; margin: 0 8px;\">LinkedIn</a> &bull;\n                <a href=\"[https://github.com/ThrennPL](https://github.com/ThrennPL)\" target=\"_blank\" style=\"color: #818cf8; text-decoration: none; font-weight: 600; margin: 0 8px;\">GitHub</a>\n              </p>\n            </td>\n          </tr>\n\n        </table>\n      </td>\n    </tr>\n  </table>\n</body>\n</html>\n`;\n\nreturn {\n  json: {\n    htmlEmail: fullEmailHtml,\n    subject: `AI Frontier & Systems Brief — ${today}`\n  }\n};"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          592,
+          -48
+        ],
+        "id": "d22e642e-24af-4115-814d-d1af563539e7",
+        "name": "Code in JavaScript1"
+      },
+      {
+        "parameters": {
+          "sendTo": "gmajka1@wp.pl",
+          "subject": "={{ $json.subject }}",
+          "message": "={{ $json.htmlEmail }}",
+          "options": {
+            "appendAttribution": false,
+            "bccList": "gmajka1@wp.pl, Grzegorz.A.Majewski@erste.pl, dwagrupa@gmail.com, pawel.iwanowicz@gmail.com, mmajewski@cellfast.com.pl, miika@vp.pl",
+            "senderName": "Grzegorz Majewski"
+          }
+        },
+        "type": "n8n-nodes-base.gmail",
+        "typeVersion": 2.2,
+        "position": [
+          816,
+          -48
+        ],
+        "id": "c903b1f1-86e5-49e5-b874-81514e617e7c",
+        "name": "Send a message",
+        "webhookId": "6c9daa94-268f-4ee1-8d22-5ec730dd5afe",
+        "credentials": {
+          "gmailOAuth2": {
+            "id": "v8cXeFHtG5ccvWT8",
+            "name": "Gmail account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "weeks",
+                "triggerAtHour": 6
+              }
+            ]
+          }
+        },
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.4,
+        "position": [
+          -448,
+          -48
+        ],
+        "id": "95c4642e-6a83-4305-9310-554b5bebcc82",
+        "name": "Send Weekly Summary"
+      }
+    ],
+    "connections": {
+      "HTTP Request": {
+        "main": [
+          [
+            {
+              "node": "Code in JavaScript",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Code in JavaScript": {
+        "main": [
+          [
+            {
+              "node": "AI Agent",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Gemini Chat Model": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "AI Agent",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "AI Agent": {
+        "main": [
+          [
+            {
+              "node": "Code in JavaScript1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Code in JavaScript1": {
+        "main": [
+          [
+            {
+              "node": "Send a message",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Send Weekly Summary": {
+        "main": [
+          [
+            {
+              "node": "HTTP Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "nodeGroups": [],
+    "authors": "Grzegorz Majewski",
+    "name": "Version cd670964",
+    "description": "",
+    "autosaved": true,
+    "createdAt": "2026-11-01T22:32:26.346Z",
+    "updatedAt": "2026-11-01T22:40:00.000Z",
+    "workflowPublishHistory": [
+      {
+        "id": 70,
+        "workflowId": "5NgeVb6zC0Bko9mj",
+        "versionId": "cd670964-2e37-4b7d-a10f-95df2fd20030",
+        "event": "activated",
+        "userId": "c420b226-bd57-4407-9ff3-0d9f4cb98767",
+        "createdAt": "2026-11-01T22:40:00.882Z"
+      }
+    ]
+  }
+}

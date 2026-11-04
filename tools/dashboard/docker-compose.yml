@@ -1,0 +1,25 @@
+name: n8n-hub
+
+services:
+  n8n-hub:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: n8n-hub
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - ./modules:/app/modules
+    environment:
+      - PORT=8080
+      - PG_HOST=${DOCKER_PG_HOST:-host.docker.internal}
+      - PG_PORT=${PG_PORT:-5432}
+      - PG_DATABASE=${PG_DATABASE:-deals_radar}
+      - PG_USER=${PG_USER:-n8n_deals}
+      - PG_PASSWORD=${PG_PASSWORD}
+      - N8N_BASE_URL=${DOCKER_N8N_URL:-http://host.docker.internal:5678}
+      - LM_STUDIO_URL=${LM_STUDIO_URL:-http://host.docker.internal:1234}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

@@ -167,9 +167,17 @@ Aby panel mógł poprawnie nawiązać połączenie z bazą PostgreSQL i serwerem
 
 ---
 
-### 2. Sposoby Uruchomienia Dashboardu
+### 2. Sposoby Uruchomienia Dashboardu (Tools Dashboard Hub)
 
-#### Opcja A: Standardowe uruchomienie w konsoli
+#### Opcja A: Usługa w Dockerze (docker-compose - Rekomendowane produkcyjnie)
+Uruchamia portal operatorski w kontenerze w tej samej sieci co n8n i PostgreSQL:
+```powershell
+docker compose up -d n8n-hub
+```
+* **Adres Hub Launcher:** `http://localhost:8080/`
+* **Dedykowany panel Deals Radar:** `http://localhost:8080/modules/proc_001_deals_radar/`
+
+#### Opcja B: Standardowe uruchomienie lokalne w konsoli
 Uruchomienie w aktywnym oknie terminala (wyświetla bieżące logi HTTP i operacji):
 ```powershell
 powershell -File tools/dashboard/start-dashboard.ps1

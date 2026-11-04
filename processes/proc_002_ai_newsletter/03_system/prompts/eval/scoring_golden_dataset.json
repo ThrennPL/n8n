@@ -1,0 +1,31 @@
+[
+  {
+    "id": "TC-01",
+    "description": "Głębokie wdrożenie architektury modeli AI (High Score)",
+    "input": {
+      "category": "AI Architecture",
+      "interests": "Architektura LLM, vLLM, DeepSeek, kwantyzacja, optymalizacja pamięci GPU, serving modeli",
+      "title": "Serving DeepSeek-V2 with vLLM: Benchmarks and PagedAttention Optimizations",
+      "content": "In this benchmark we analyze throughput improvements using 4-bit AWQ quantization and custom CUDA kernels for multi-head latent attention..."
+    },
+    "expected": {
+      "min_score": 8,
+      "max_score": 10
+    }
+  },
+  {
+    "id": "TC-02",
+    "description": "Szum konsumencki / plotki sprzętowe (Low Score)",
+    "input": {
+      "category": "Consumer Tech",
+      "interests": "Architektura LLM, vLLM, DeepSeek, kwantyzacja, optymalizacja pamięci GPU, serving modeli",
+      "title": "Rumor: Next Smartphone Case Might Have a Titanium Button",
+      "content": "Leaked renders show a minor cosmetic redesign for next year's flagship phone cases available in three pastel colors..."
+    },
+    "expected": {
+      "min_score": 1,
+      "max_score": 4
+    }
+  }
+]
+

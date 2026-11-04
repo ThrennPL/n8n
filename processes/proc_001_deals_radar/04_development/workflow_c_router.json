@@ -7,7 +7,10 @@
       "name": "Manual Trigger",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [100, 200]
+      "position": [
+        100,
+        200
+      ]
     },
     {
       "parameters": {
@@ -24,7 +27,10 @@
       "name": "Schedule Trigger (5m)",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [100, 400]
+      "position": [
+        100,
+        400
+      ]
     },
     {
       "parameters": {
@@ -36,19 +42,25 @@
       "name": "Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [100, 600]
+      "position": [
+        100,
+        600
+      ]
     },
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT d.id, d.canonical_url_hash, d.source, d.title, d.url, d.deal_score, d.deal_type, d.extracted_data, COALESCE((SELECT value FROM system_settings WHERE key = 'TELEGRAM_CHAT_ID'), '') as chat_id FROM deals d WHERE d.status = 'EVALUATED' ORDER BY d.deal_score DESC, d.evaluated_at DESC LIMIT 50;",
+        "query": "SELECT d.id, d.canonical_url_hash, d.source, d.title, d.url, d.deal_score, d.deal_type, d.extracted_data, COALESCE((SELECT value FROM system_settings WHERE key = 'TELEGRAM_CHAT_ID'), '') as chat_id, (SELECT value FROM system_settings WHERE key = 'CATEGORIES_CONFIG') as categories_json FROM deals d WHERE d.status = 'EVALUATED' ORDER BY d.deal_score DESC, d.evaluated_at DESC LIMIT 50;",
         "options": {}
       },
       "id": "c-postgres-fetch-evaluated",
       "name": "Fetch EVALUATED Deals",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [320, 300],
+      "position": [
+        320,
+        300
+      ],
       "credentials": {
         "postgres": {
           "id": "ixK5tYWyxjm8Bp0C",
@@ -116,17 +128,23 @@
       "name": "Score Router Switch",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3,
-      "position": [560, 300]
+      "position": [
+        560,
+        300
+      ]
     },
     {
       "parameters": {
-        "jsCode": "// =========================================================================\n// REGULY POWIADOMIEN TELEGRAM (KONFIGURACJA FILTRÓW)\n// Minimalne progi Deal Score dla alertów Telegram wg wytycznych użytkownika.\n// Kategorie niewymienione poniżej NIE BĘDĄ wysyłane na Telegram.\n// =========================================================================\nconst TELEGRAM_RULES = {\n  ai_services: 80,   // AI / Usługi: powiadomienie tylko gdy score >= 80\n  hardware_it: 95    // Sprzęt IT: powiadomienie tylko gdy score >= 95\n};\n\n// Flaga opcjonalna: czy dopuszczać błędy cenowe z innych kategorii (domyślnie false)\nconst NOTIFY_ANY_PRICE_ERROR = false;\n\nreturn $input.all().map((item, index) => {\n  const deal = item.json;\n  const ext = typeof deal.extracted_data === 'string' ? JSON.parse(deal.extracted_data) : (deal.extracted_data || {});\n\n  const isError = ext.is_price_error || deal.deal_type === 'price_error';\n  const category = ext.category || 'other';\n\n  const categoryLabels = {\n    ai_services: '🤖 [AI / USŁUGI]',\n    hardware_it: '💻 [SPRZĘT IT]',\n    gaming: '🎮 [GAMING]',\n    electronics_rtv: '📺 [RTV / BŁĄD CENOWY]',\n    appliances_agd: '☕ [AGD / BŁĄD CENOWY]',\n    other: '🚨 [BŁĄD CENOWY]'\n  };\n\n  const catTag = categoryLabels[category] || (isError ? '🚨 [BŁĄD CENOWY]' : '🔥 [HIT CENOWY]');\n  const header = isError ? `🚨 *${catTag} - PILNA ANOMALIA*` : `🔥 *${catTag}*`;\n  const summary = ext.summary_pl || 'Brak szczegółowego opisu.';\n  const score = deal.deal_score || ext.deal_score || 0;\n\n  // Weryfikacja reguły kwalifikacji do alertu Telegram\n  const minRequiredScore = TELEGRAM_RULES[category];\n  const qualifiesForTelegram = (minRequiredScore !== undefined && score >= minRequiredScore) ||\n                               (NOTIFY_ANY_PRICE_ERROR && isError);\n\n  const message = `${header}\\n\\n*${deal.title}*\\n\\n📊 *Score:* ${score}/100\\n🏷️ *Kategoria:* ${catTag}\\n🏷️ *Typ:* ${deal.deal_type}\\n\\n📝 *Podsumowanie:*\\n${summary}\\n\\n🔗 *Link:* ${deal.url}`;\n\n  return {\n    json: {\n      id: deal.id,\n      deal_id: deal.id,\n      chat_id: deal.chat_id || '',\n      send_telegram: qualifiesForTelegram,\n      telegram_message: message,\n      card_title: `[${catTag}] [Score: ${score}] ${deal.title}`,\n      card_description: summary,\n      status_target: 'NOTIFIED'\n    },\n    pairedItem: { item: index }\n  };\n});"
+        "jsCode": "// =========================================================================\n// DYNAMICZNE REGUŁY ALERTÓW TELEGRAM (W oparciu o CATEGORIES_CONFIG)\n// Weryfikacja suwaka min_score oraz przełącznika telegram_enabled z Dashboardu\n// =========================================================================\nreturn $input.all().map((item, index) => {\n  const deal = item.json;\n  const ext = typeof deal.extracted_data === 'string' ? JSON.parse(deal.extracted_data) : (deal.extracted_data || {});\n\n  const isError = Boolean(ext.is_price_error || deal.deal_type === 'price_error');\n  const categoryKey = ext.category || 'other';\n\n  // Parsowanie dynamicznej konfiguracji kategorii z PostgreSQL\n  let categories = [];\n  try {\n    if (deal.categories_json) {\n      categories = typeof deal.categories_json === 'string' ? JSON.parse(deal.categories_json) : deal.categories_json;\n    }\n  } catch (e) {}\n\n  const catObj = categories.find(c => c.id === categoryKey);\n  const catIcon = catObj?.icon || (isError ? '🚨' : '🔥');\n  const catLabel = catObj?.label ? '[' + catObj.label.toUpperCase() + ']' : '[' + categoryKey.toUpperCase() + ']';\n  const catTag = catIcon + ' ' + catLabel;\n\n  const header = isError ? '🚨 *' + catTag + ' - PILNA ANOMALIA*' : '🔥 *' + catTag + '*';\n  const summary = ext.summary_pl || 'Brak szczegółowego opisu.';\n  const score = deal.deal_score ?? ext.deal_score ?? 0;\n\n  // WERYFIKACJA KWALIFIKACJI WG USTAWIEŃ UŻYTKOWNIKA:\n  // 1. Kategoria musi mieć włączone alerty (telegram_enabled === true)\n  // 2. Score oferty musi osiągnąć lub przekroczyć minimalny próg (score >= catObj.min_score)\n  // Wyjątek: ewidentny błąd cenowy (isError === true)\n  let qualifiesForTelegram = false;\n  if (isError) {\n    qualifiesForTelegram = true;\n  } else if (catObj && catObj.telegram_enabled) {\n    const minThreshold = parseInt(catObj.min_score) || 80;\n    qualifiesForTelegram = score >= minThreshold;\n  }\n\n  let priceLine = '';\n  if (ext.promo_price) {\n    priceLine = '\\n💰 *Cena:* ' + ext.promo_price;\n    if (ext.regular_price) priceLine += ' (zamiast ' + ext.regular_price + ')';\n    if (ext.discount_pct) priceLine += ' [ -' + ext.discount_pct + '% ]';\n  }\n\n  const message = header + '\\n\\n*' + deal.title + '*' + priceLine + '\\n\\n📊 *Score:* ' + score + '/100\\n🏷️ *Kategoria:* ' + catTag + '\\n🏷️ *Typ:* ' + deal.deal_type + '\\n\\n📝 *Podsumowanie:*\\n' + summary + '\\n\\n🔗 *Link:* ' + deal.url;\n\n  return {\n    json: {\n      id: deal.id,\n      deal_id: deal.id,\n      chat_id: deal.chat_id || '',\n      send_telegram: qualifiesForTelegram,\n      telegram_message: message,\n      card_title: '[' + catTag + '] [Score: ' + score + '] ' + deal.title,\n      card_description: summary,\n      status_target: 'NOTIFIED'\n    },\n    pairedItem: { item: index }\n  };\n});"
       },
       "id": "c-format-urgent",
       "name": "Format Urgent Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [820, 160]
+      "position": [
+        820,
+        160
+      ]
     },
     {
       "parameters": {
@@ -154,7 +172,10 @@
       "name": "Qualifies for Telegram?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [1040, 160]
+      "position": [
+        1040,
+        160
+      ]
     },
     {
       "parameters": {
@@ -170,7 +191,10 @@
       "name": "Send Telegram Alert",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [1260, 80],
+      "position": [
+        1260,
+        80
+      ],
       "credentials": {
         "telegramApi": {
           "id": "PhlErDArgMlauBkR",
@@ -191,7 +215,10 @@
       "name": "Postgres Mark NOTIFIED (Urgent)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [1480, 160],
+      "position": [
+        1480,
+        160
+      ],
       "credentials": {
         "postgres": {
           "id": "ixK5tYWyxjm8Bp0C",
@@ -211,7 +238,10 @@
       "name": "Postgres Mark NOTIFIED (Digest)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [820, 320],
+      "position": [
+        820,
+        320
+      ],
       "credentials": {
         "postgres": {
           "id": "ixK5tYWyxjm8Bp0C",
@@ -231,7 +261,10 @@
       "name": "Postgres Mark IGNORED",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [820, 480],
+      "position": [
+        820,
+        480
+      ],
       "credentials": {
         "postgres": {
           "id": "ixK5tYWyxjm8Bp0C",
@@ -278,7 +311,7 @@
       "main": [
         [
           {
-            "node": "Score Router Switch",
+            "node": "Format Urgent Payload",
             "type": "main",
             "index": 0
           }
@@ -332,7 +365,7 @@
         ],
         [
           {
-            "node": "Postgres Mark NOTIFIED (Urgent)",
+            "node": "Postgres Mark NOTIFIED (Digest)",
             "type": "main",
             "index": 0
           }
@@ -355,4 +388,3 @@
     "executionOrder": "v1"
   }
 }
-

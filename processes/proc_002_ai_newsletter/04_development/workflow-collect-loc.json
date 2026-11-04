@@ -1,0 +1,1356 @@
+﻿{
+    "id":  "woufKEDSzl5H4bXI",
+    "name":  "[LOC] Tygodniowy newssletter  AI - zbieranie dzinne",
+    "description":  null,
+    "active":  true,
+    "activeVersionId":  "71059055-5b2c-413d-a6f4-bb3624558188",
+    "createdAt":  "2026-10-20T13:57:45.366Z",
+    "updatedAt":  "2026-11-04T11:21:56.339Z",
+    "isArchived":  false,
+    "versionId":  "71059055-5b2c-413d-a6f4-bb3624558188",
+    "versionCounter":  60,
+    "sourceWorkflowId":  null,
+    "triggerCount":  1,
+    "nodes":  [
+                  {
+                      "parameters":  {
+                                         "rule":  {
+                                                      "interval":  [
+                                                                       {
+                                                                           "triggerAtHour":  15
+                                                                       }
+                                                                   ]
+                                                  }
+                                     },
+                      "type":  "n8n-nodes-base.scheduleTrigger",
+                      "typeVersion":  1.4,
+                      "position":  [
+                                       -320,
+                                       -144
+                                   ],
+                      "id":  "d34be498-34e6-40a1-86fb-046b930a2c96",
+                      "name":  "Schedule Trigger"
+                  },
+                  {
+                      "parameters":  {
+                                         "url":  "={{ $json.feed_url }}",
+                                         "options":  {
+                                                         "ignoreSSL":  false
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.rssFeedRead",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       816,
+                                       -144
+                                   ],
+                      "id":  "5840ed7d-9139-4807-ac3e-9564c896910f",
+                      "name":  "Read RSS News Feeds"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const taxonomy = $(\u0027Google Sheets Taxonomy\u0027).all().map(i =\u003e i.json);\nconst feeds = $(\u0027Google Sheets Feeds\u0027).all().map(i =\u003e i.json);\n\nconst taxonomyMap = Object.fromEntries(\n  taxonomy.map(item =\u003e [item.category.trim(), item.Interests])\n);\n\nreturn feeds.map(feed =\u003e ({\n  json: {\n    feed_url: feed.feed_url,\n    feed_name: feed.feed_name,\n    category: feed.category,\n    interests: taxonomyMap[feed.category.trim()] || \"\"\n  }\n}));"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       352,
+                                       -144
+                                   ],
+                      "id":  "f35f3b8f-fc9a-41b7-85a2-98b204d5feca",
+                      "name":  "Merge Taxonomy with Feeds"
+                  },
+                  {
+                      "parameters":  {
+                                         "assignments":  {
+                                                             "assignments":  [
+                                                                                 {
+                                                                                     "id":  "7deb20ce-b50d-4736-9f5e-a00b0b4145d6",
+                                                                                     "name":  "=title",
+                                                                                     "value":  "={{ $json.title }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "d2df3eb8-4059-4b5d-9dea-c930ec1ea678",
+                                                                                     "name":  "content",
+                                                                                     "value":  "={{ $json[\u0027content:encodedSnippet\u0027] ?? $json.contentSnippet ?? $json.summary }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "1398e545-0015-4599-92c1-9de8eccecc6e",
+                                                                                     "name":  "date",
+                                                                                     "value":  "={{ $json.isoDate }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "6a2abe9d-59fd-460c-a169-17c7f9223e10",
+                                                                                     "name":  "link",
+                                                                                     "value":  "={{ $json.link }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "4dcae796-2ce1-4a16-a304-d2a4775b9979",
+                                                                                     "name":  "feed_name",
+                                                                                     "value":  "={{ $(\u0027Loop Over Items\u0027).item.json.feed_name }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "510bcd89-6f8c-4787-b750-a3c569d601f1",
+                                                                                     "name":  "category",
+                                                                                     "value":  "={{ $(\u0027Loop Over Items\u0027).item.json.category }}",
+                                                                                     "type":  "string"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "b3d7b77b-8903-4558-a333-6c7ad132979c",
+                                                                                     "name":  "interests",
+                                                                                     "value":  "={{ $(\u0027Loop Over Items\u0027).item.json.interests }}",
+                                                                                     "type":  "string"
+                                                                                 }
+                                                                             ]
+                                                         },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.set",
+                      "typeVersion":  3.5,
+                      "position":  [
+                                       1264,
+                                       -144
+                                   ],
+                      "id":  "e17aeaed-e9f2-4de2-87ed-d6e97fb86d41",
+                      "name":  "Set and Normalize Fields"
+                  },
+                  {
+                      "parameters":  {
+                                         "authentication":  "serviceAccount",
+                                         "documentId":  {
+                                                            "__rl":  true,
+                                                            "value":  "1ZNvbkrfawwUTD-SI30v7AkuRLYk3HSIxCq7K63lAqSs",
+                                                            "mode":  "list",
+                                                            "cachedResultName":  "Newsletter AI",
+                                                            "cachedResultUrl":  "https://docs.google.com/spreadsheets/d/1ZNvbkrfawwUTD-SI30v7AkuRLYk3HSIxCq7K63lAqSs/edit?usp=drivesdk"
+                                                        },
+                                         "sheetName":  {
+                                                           "__rl":  true,
+                                                           "value":  1925462326,
+                                                           "mode":  "list",
+                                                           "cachedResultName":  "Taxonomy",
+                                                           "cachedResultUrl":  "https://docs.google.com/spreadsheets/d/1ZNvbkrfawwUTD-SI30v7AkuRLYk3HSIxCq7K63lAqSs/edit#gid=1925462326"
+                                                       },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.googleSheets",
+                      "typeVersion":  4.7,
+                      "position":  [
+                                       -96,
+                                       -144
+                                   ],
+                      "id":  "26ffa587-71e3-4f4c-8f2b-fb372ecd4d25",
+                      "name":  "Google Sheets Taxonomy",
+                      "executeOnce":  true,
+                      "credentials":  {
+                                          "googleApi":  {
+                                                            "id":  "QDZJ8vhUtTE7APZ4",
+                                                            "name":  "Google Service Account account"
+                                                        }
+                                      }
+                  },
+                  {
+                      "parameters":  {
+                                         "authentication":  "serviceAccount",
+                                         "documentId":  {
+                                                            "__rl":  true,
+                                                            "value":  "1ZNvbkrfawwUTD-SI30v7AkuRLYk3HSIxCq7K63lAqSs",
+                                                            "mode":  "list",
+                                                            "cachedResultName":  "Newsletter AI",
+                                                            "cachedResultUrl":  "https://docs.google.com/spreadsheets/d/1ZNvbkrfawwUTD-SI30v7AkuRLYk3HSIxCq7K63lAqSs/edit?usp=drivesdk"
+                                                        },
+                                         "sheetName":  {
+                                                           "__rl":  true,
+                                                           "value":  "gid=0",
+                                                           "mode":  "list",
+                                                           "cachedResultName":  "Feeds",
+                                                           "cachedResultUrl":  "https://docs.google.com/spreadsheets/d/1ZNvbkrfawwUTD-SI30v7AkuRLYk3HSIxCq7K63lAqSs/edit#gid=0"
+                                                       },
+                                         "filtersUI":  {
+                                                           "values":  [
+
+                                                                      ]
+                                                       },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.googleSheets",
+                      "typeVersion":  4.7,
+                      "position":  [
+                                       128,
+                                       -144
+                                   ],
+                      "id":  "7137f14d-b3f4-40b3-90d9-7aa6d86d5649",
+                      "name":  "Google Sheets Feeds",
+                      "executeOnce":  true,
+                      "credentials":  {
+                                          "googleApi":  {
+                                                            "id":  "QDZJ8vhUtTE7APZ4",
+                                                            "name":  "Google Service Account account"
+                                                        }
+                                      }
+                  },
+                  {
+                      "parameters":  {
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.splitInBatches",
+                      "typeVersion":  3,
+                      "position":  [
+                                       592,
+                                       -144
+                                   ],
+                      "id":  "dd02968e-ee22-4c90-8f4c-4b617bddd3f8",
+                      "name":  "Loop Over Items"
+                  },
+                  {
+                      "parameters":  {
+                                         "method":  "POST",
+                                         "url":  "http://host.docker.internal:6333/collections/ai_news_loc/points/scroll",
+                                         "sendBody":  true,
+                                         "specifyBody":  "json",
+                                         "jsonBody":  "={\n  \"filter\": {\n    \"must\": [\n      {\n        \"key\": \"metadata.link\",\n        \"match\": {\n          \"value\": \"{{ $json.link }}\"\n        }\n      }\n    ]\n  },\n  \"limit\": 1\n}",
+                                         "options":  {
+                                                         "response":  {
+                                                                          "response":  {
+                                                                                           "fullResponse":  true
+                                                                                       }
+                                                                      }
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.httpRequest",
+                      "typeVersion":  4.5,
+                      "position":  [
+                                       1488,
+                                       -144
+                                   ],
+                      "id":  "4e03bdde-1d08-4e60-9db0-481d95ed90b8",
+                      "name":  "HTTP Request"
+                  },
+                  {
+                      "parameters":  {
+                                         "promptType":  "define",
+                                         "text":  "=Tytuł: {{ $(\u0027Set and Normalize Fields\u0027).item.json.title }}\n  Fragment: {{ $(\u0027Set and Normalize Fields\u0027).item.json.content ? $(\u0027Set and Normalize Fields\u0027).item.json.content.slice(0, 20000) : \u0027\u0027 }}",
+                                         "options":  {
+                                                         "systemMessage":  "Jesteś rygorystycznym filtrem merytorycznym dla newslettera technologicznego.\nTwoim zadaniem jest ocena potencjału artykułu w skali od 1 do 10 pod kątem zgodności z zainteresowaniami odbiorcy.\n\nKategoria źródła: {{ $(\u0027Set and Normalize Fields\u0027).item.json.category }}\nPriorytetowe zagadnienia (Interests):\n{{ $(\u0027Set and Normalize Fields\u0027).item.json.interests }}\n\nZasady punktacji:\n- 8-10: Artykuł bezpośrednio dotyczy priorytetowych tematów (konkretne wdrożenia, architektura, deep tech, modele, analizy ilościowe).\n- 5-7: Pokrewny temat technologiczny, ale ogólny lub częściowo marketingowy.\n- 1-4: Szum, popkultura, plotki sprzętowe, powierzchowne recenzje konsumenckie, reklamy.\n\nOdpowiedz wyłącznie poprawnym obiektem JSON:\n{\n  \"score\": \u003cliczba całkowita 1-10\u003e,\n  \"reasoning\": \"\u003c1 zdanie uzasadnienia po polsku\u003e\"\n}"
+                                                     }
+                                     },
+                      "type":  "@n8n/n8n-nodes-langchain.agent",
+                      "typeVersion":  3.1,
+                      "position":  [
+                                       1936,
+                                       -160
+                                   ],
+                      "id":  "064d1f4e-0c9f-4347-98c5-a6dc5ac9b465",
+                      "name":  "AI Agent"
+                  },
+                  {
+                      "parameters":  {
+                                         "mode":  "insert",
+                                         "qdrantCollection":  {
+                                                                  "__rl":  true,
+                                                                  "value":  "ai_news_loc",
+                                                                  "mode":  "id"
+                                                              },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+                      "typeVersion":  1.3,
+                      "position":  [
+                                       2560,
+                                       -160
+                                   ],
+                      "id":  "c94f946f-82ed-403d-8f35-e44547ce9662",
+                      "name":  "Qdrant Vector Store",
+                      "credentials":  {
+                                          "qdrantApi":  {
+                                                            "id":  "p6QaYIGXVwffQRsw",
+                                                            "name":  "Qdrant account"
+                                                        }
+                                      }
+                  },
+                  {
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  3
+                                                                        },
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "99db23bb-0b1d-4fe4-a952-b739be2a0071",
+                                                                                   "leftValue":  "={{ $json.body.result.points.length }}",
+                                                                                   "rightValue":  0,
+                                                                                   "operator":  {
+                                                                                                    "type":  "number",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ],
+                                                            "combinator":  "and"
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.3,
+                      "position":  [
+                                       1712,
+                                       -144
+                                   ],
+                      "id":  "6f2ae22b-a6a8-45db-bb19-74e35ddca913",
+                      "name":  "If"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsonMode":  "expressionData",
+                                         "jsonData":  "=# {{ $json.title }}\n{{ $json.content }}",
+                                         "textSplittingMode":  "custom",
+                                         "options":  {
+                                                         "metadata":  {
+                                                                          "metadataValues":  [
+                                                                                                 {
+                                                                                                     "name":  "title",
+                                                                                                     "value":  "={{ $json.title }}"
+                                                                                                 },
+                                                                                                 {
+                                                                                                     "name":  "createDate",
+                                                                                                     "value":  "={{ $now.toISO() }}"
+                                                                                                 },
+                                                                                                 {
+                                                                                                     "name":  "publishDate",
+                                                                                                     "value":  "={{ $json.date }}"
+                                                                                                 },
+                                                                                                 {
+                                                                                                     "name":  "link",
+                                                                                                     "value":  "={{ $json.link }}"
+                                                                                                 },
+                                                                                                 {
+                                                                                                     "name":  "category",
+                                                                                                     "value":  "={{ $json.category }}"
+                                                                                                 },
+                                                                                                 {
+                                                                                                     "name":  "feed_name",
+                                                                                                     "value":  "={{ $json.feed_name }}"
+                                                                                                 },
+                                                                                                 {
+                                                                                                     "name":  "relevance_score",
+                                                                                                     "value":  "={{ $json.relevance_score }}"
+                                                                                                 }
+                                                                                             ]
+                                                                      }
+                                                     }
+                                     },
+                      "type":  "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       2704,
+                                       80
+                                   ],
+                      "id":  "0e55332d-51e3-455b-990a-3a1982562d64",
+                      "name":  "Default Data Loader"
+                  },
+                  {
+                      "parameters":  {
+                                         "chunkSize":  6000,
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+                      "typeVersion":  1,
+                      "position":  [
+                                       2736,
+                                       240
+                                   ],
+                      "id":  "d332cf59-7f8c-45cc-adf3-98fcce12e4f7",
+                      "name":  "Recursive Character Text Splitter"
+                  },
+                  {
+                      "parameters":  {
+                                         "jsCode":  "const items = $input.all();\n\nreturn items.map((item, index) =\u003e {\n  let parsed = {};\n  const outputText = item.json.output || \"\";\n\n  try {\n    // Czyszczenie znaczników markdown, backticków i białych znaków\n    const cleanJson = outputText\n      .replace(/```json/gi, \u0027\u0027)\n      .replace(/```/gi, \u0027\u0027)\n      .trim();\n    \n    // Szukamy fragmentu JSON w tekście (na wypadek gdyby model dopisał coś przed/po)\n    const jsonMatch = cleanJson.match(/\\{[\\s\\S]*\\}/);\n    if (jsonMatch) {\n      parsed = JSON.parse(jsonMatch[0]);\n    } else {\n      parsed = JSON.parse(cleanJson);\n    }\n  } catch (e) {\n    parsed = { score: 5, reasoning: \"Błąd parsowania odpowiedzi modelu\" };\n  }\n\n  // Pobieramy dane z węzła \u0027Set and Normalize Fields\u0027 dla DOKŁADNIE TEGO SAMEGO indeksu\n  let original = {};\n  try {\n    original = $(\u0027Set and Normalize Fields\u0027).all()[index]?.json || {};\n  } catch (err) {\n    original = {};\n  }\n\n  return {\n    json: {\n      title: original.title || item.json.title || \"Bez tytułu\",\n      content: original.content || item.json.content || \"\",\n      link: original.link || item.json.link || \"\",\n      date: original.date || item.json.date || \"\",\n      feed_name: original.feed_name || item.json.feed_name || \"\",\n      category: original.category || item.json.category || \"\",\n      relevance_score: Number(parsed.score) || 5,\n      reasoning: parsed.reasoning || \"\"\n    }\n  };\n});"
+                                     },
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       2304,
+                                       -160
+                                   ],
+                      "id":  "94c2799f-e593-4eb9-bf32-cddd6b5ecace",
+                      "name":  "Parse AI Output"
+                  },
+                  {
+                      "parameters":  {
+                                         "model":  {
+                                                       "__rl":  true,
+                                                       "value":  "qwen2.5-7b-instruct-1m",
+                                                       "mode":  "list",
+                                                       "cachedResultName":  "qwen2.5-7b-instruct-1m"
+                                                   },
+                                         "responsesApiEnabled":  false,
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "type":  "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+                      "typeVersion":  1.3,
+                      "position":  [
+                                       1952,
+                                       160
+                                   ],
+                      "id":  "346f59d0-cbbb-450e-abbd-a9d9a74e16c0",
+                      "name":  "OpenAI Chat Model",
+                      "credentials":  {
+                                          "openAiApi":  {
+                                                            "id":  "tNS7DglW7nqUd3MH",
+                                                            "name":  "OpenAI account 2"
+                                                        }
+                                      }
+                  },
+                  {
+                      "parameters":  {
+                                         "model":  "text-embedding-bge-m3",
+                                         "options":  {
+                                                         "encodingFormat":  "float"
+                                                     }
+                                     },
+                      "type":  "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       2560,
+                                       80
+                                   ],
+                      "id":  "ed9d8fb3-5b17-4897-bbe4-58babb620251",
+                      "name":  "Embeddings OpenAI",
+                      "credentials":  {
+                                          "openAiApi":  {
+                                                            "id":  "tNS7DglW7nqUd3MH",
+                                                            "name":  "OpenAI account 2"
+                                                        }
+                                      }
+                  }
+              ],
+    "connections":  {
+                        "Schedule Trigger":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Google Sheets Taxonomy",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "Read RSS News Feeds":  {
+                                                    "main":  [
+                                                                 [
+                                                                     {
+                                                                         "node":  "Set and Normalize Fields",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ]
+                                                             ]
+                                                },
+                        "Merge Taxonomy with Feeds":  {
+                                                          "main":  [
+                                                                       [
+                                                                           {
+                                                                               "node":  "Loop Over Items",
+                                                                               "type":  "main",
+                                                                               "index":  0
+                                                                           }
+                                                                       ]
+                                                                   ]
+                                                      },
+                        "Set and Normalize Fields":  {
+                                                         "main":  [
+                                                                      [
+                                                                          {
+                                                                              "node":  "HTTP Request",
+                                                                              "type":  "main",
+                                                                              "index":  0
+                                                                          }
+                                                                      ]
+                                                                  ]
+                                                     },
+                        "Google Sheets Taxonomy":  {
+                                                       "main":  [
+                                                                    [
+                                                                        {
+                                                                            "node":  "Google Sheets Feeds",
+                                                                            "type":  "main",
+                                                                            "index":  0
+                                                                        }
+                                                                    ]
+                                                                ]
+                                                   },
+                        "Google Sheets Feeds":  {
+                                                    "main":  [
+                                                                 [
+                                                                     {
+                                                                         "node":  "Merge Taxonomy with Feeds",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ]
+                                                             ]
+                                                },
+                        "Loop Over Items":  {
+                                                "main":  [
+                                                             [
+
+                                                             ],
+                                                             [
+                                                                 {
+                                                                     "node":  "Read RSS News Feeds",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "HTTP Request":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "If",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "AI Agent":  {
+                                         "main":  [
+                                                      [
+                                                          {
+                                                              "node":  "Parse AI Output",
+                                                              "type":  "main",
+                                                              "index":  0
+                                                          }
+                                                      ]
+                                                  ]
+                                     },
+                        "Qdrant Vector Store":  {
+                                                    "main":  [
+                                                                 [
+                                                                     {
+                                                                         "node":  "Loop Over Items",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ]
+                                                             ]
+                                                },
+                        "If":  {
+                                   "main":  [
+                                                [
+                                                    {
+                                                        "node":  "AI Agent",
+                                                        "type":  "main",
+                                                        "index":  0
+                                                    }
+                                                ],
+                                                [
+                                                    {
+                                                        "node":  "Loop Over Items",
+                                                        "type":  "main",
+                                                        "index":  0
+                                                    }
+                                                ]
+                                            ]
+                               },
+                        "Default Data Loader":  {
+                                                    "ai_document":  [
+                                                                        [
+                                                                            {
+                                                                                "node":  "Qdrant Vector Store",
+                                                                                "type":  "ai_document",
+                                                                                "index":  0
+                                                                            }
+                                                                        ]
+                                                                    ]
+                                                },
+                        "Recursive Character Text Splitter":  {
+                                                                  "ai_textSplitter":  [
+                                                                                          [
+                                                                                              {
+                                                                                                  "node":  "Default Data Loader",
+                                                                                                  "type":  "ai_textSplitter",
+                                                                                                  "index":  0
+                                                                                              }
+                                                                                          ]
+                                                                                      ]
+                                                              },
+                        "Parse AI Output":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "Qdrant Vector Store",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "OpenAI Chat Model":  {
+                                                  "ai_languageModel":  [
+                                                                           [
+                                                                               {
+                                                                                   "node":  "AI Agent",
+                                                                                   "type":  "ai_languageModel",
+                                                                                   "index":  0
+                                                                               }
+                                                                           ]
+                                                                       ]
+                                              },
+                        "Embeddings OpenAI":  {
+                                                  "ai_embedding":  [
+                                                                       [
+                                                                           {
+                                                                               "node":  "Qdrant Vector Store",
+                                                                               "type":  "ai_embedding",
+                                                                               "index":  0
+                                                                           }
+                                                                       ]
+                                                                   ]
+                                              }
+                    },
+    "nodeGroups":  [
+
+                   ],
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "binaryMode":  "separate",
+                     "timeSavedMode":  "fixed",
+                     "timezone":  "Europe/Warsaw",
+                     "callerPolicy":  "workflowsFromSameOwner",
+                     "availableInMCP":  false
+                 },
+    "staticData":  {
+                       "node:Schedule Trigger":  {
+                                                     "recurrenceRules":  [
+                                                                             null
+                                                                         ],
+                                                     "recurrenceRuleSignatures":  [
+                                                                                      null
+                                                                                  ]
+                                                 }
+                   },
+    "pinData":  {
+                    "Schedule Trigger":  [
+                                             {
+                                                 "json":  {
+                                                              "timestamp":  "2026-10-21T15:00:25.009+02:00",
+                                                              "Readable date":  "October 21st 2026, 3:00:25 pm",
+                                                              "Readable time":  "3:00:25 pm",
+                                                              "Day of week":  "Wednesday",
+                                                              "Year":  "2026",
+                                                              "Month":  "October",
+                                                              "Day of month":  "21",
+                                                              "Hour":  "15",
+                                                              "Minute":  "00",
+                                                              "Second":  "25",
+                                                              "Timezone":  "Europe/Warsaw (UTC+02:00)"
+                                                          },
+                                                 "pairedItem":  {
+                                                                    "item":  0
+                                                                }
+                                             }
+                                         ]
+                },
+    "meta":  {
+                 "templateCredsSetupCompleted":  true
+             },
+    "tags":  [
+
+             ],
+    "shared":  [
+                   {
+                       "role":  "workflow:owner",
+                       "workflowId":  "woufKEDSzl5H4bXI",
+                       "projectId":  "n37tXhV8oUG4ljF9",
+                       "project":  {
+                                       "id":  "n37tXhV8oUG4ljF9",
+                                       "name":  "Grzegorz Majewski \u003cgmajka1@wp.pl\u003e",
+                                       "type":  "personal",
+                                       "icon":  null,
+                                       "description":  null,
+                                       "customTelemetryTags":  [
+
+                                                               ],
+                                       "creatorId":  "c420b226-bd57-4407-9ff3-0d9f4cb98767",
+                                       "createdAt":  "2026-10-12T20:06:05.134Z",
+                                       "updatedAt":  "2026-10-12T20:07:09.297Z"
+                                   },
+                       "createdAt":  "2026-10-20T13:57:45.369Z",
+                       "updatedAt":  "2026-10-20T13:57:45.369Z"
+                   }
+               ],
+    "activeVersion":  {
+                          "versionId":  "71059055-5b2c-413d-a6f4-bb3624558188",
+                          "workflowId":  "woufKEDSzl5H4bXI",
+                          "nodes":  [
+                                        {
+                                            "parameters":  {
+                                                               "rule":  {
+                                                                            "interval":  [
+                                                                                             {
+                                                                                                 "triggerAtHour":  15
+                                                                                             }
+                                                                                         ]
+                                                                        }
+                                                           },
+                                            "type":  "n8n-nodes-base.scheduleTrigger",
+                                            "typeVersion":  1.4,
+                                            "position":  [
+                                                             -320,
+                                                             -144
+                                                         ],
+                                            "id":  "d34be498-34e6-40a1-86fb-046b930a2c96",
+                                            "name":  "Schedule Trigger"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "url":  "={{ $json.feed_url }}",
+                                                               "options":  {
+                                                                               "ignoreSSL":  false
+                                                                           }
+                                                           },
+                                            "type":  "n8n-nodes-base.rssFeedRead",
+                                            "typeVersion":  1.2,
+                                            "position":  [
+                                                             816,
+                                                             -144
+                                                         ],
+                                            "id":  "5840ed7d-9139-4807-ac3e-9564c896910f",
+                                            "name":  "Read RSS News Feeds"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "jsCode":  "const taxonomy = $(\u0027Google Sheets Taxonomy\u0027).all().map(i =\u003e i.json);\nconst feeds = $(\u0027Google Sheets Feeds\u0027).all().map(i =\u003e i.json);\n\nconst taxonomyMap = Object.fromEntries(\n  taxonomy.map(item =\u003e [item.category.trim(), item.Interests])\n);\n\nreturn feeds.map(feed =\u003e ({\n  json: {\n    feed_url: feed.feed_url,\n    feed_name: feed.feed_name,\n    category: feed.category,\n    interests: taxonomyMap[feed.category.trim()] || \"\"\n  }\n}));"
+                                                           },
+                                            "type":  "n8n-nodes-base.code",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             352,
+                                                             -144
+                                                         ],
+                                            "id":  "f35f3b8f-fc9a-41b7-85a2-98b204d5feca",
+                                            "name":  "Merge Taxonomy with Feeds"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "assignments":  {
+                                                                                   "assignments":  [
+                                                                                                       {
+                                                                                                           "id":  "7deb20ce-b50d-4736-9f5e-a00b0b4145d6",
+                                                                                                           "name":  "=title",
+                                                                                                           "value":  "={{ $json.title }}",
+                                                                                                           "type":  "string"
+                                                                                                       },
+                                                                                                       {
+                                                                                                           "id":  "d2df3eb8-4059-4b5d-9dea-c930ec1ea678",
+                                                                                                           "name":  "content",
+                                                                                                           "value":  "={{ $json[\u0027content:encodedSnippet\u0027] ?? $json.contentSnippet ?? $json.summary }}",
+                                                                                                           "type":  "string"
+                                                                                                       },
+                                                                                                       {
+                                                                                                           "id":  "1398e545-0015-4599-92c1-9de8eccecc6e",
+                                                                                                           "name":  "date",
+                                                                                                           "value":  "={{ $json.isoDate }}",
+                                                                                                           "type":  "string"
+                                                                                                       },
+                                                                                                       {
+                                                                                                           "id":  "6a2abe9d-59fd-460c-a169-17c7f9223e10",
+                                                                                                           "name":  "link",
+                                                                                                           "value":  "={{ $json.link }}",
+                                                                                                           "type":  "string"
+                                                                                                       },
+                                                                                                       {
+                                                                                                           "id":  "4dcae796-2ce1-4a16-a304-d2a4775b9979",
+                                                                                                           "name":  "feed_name",
+                                                                                                           "value":  "={{ $(\u0027Loop Over Items\u0027).item.json.feed_name }}",
+                                                                                                           "type":  "string"
+                                                                                                       },
+                                                                                                       {
+                                                                                                           "id":  "510bcd89-6f8c-4787-b750-a3c569d601f1",
+                                                                                                           "name":  "category",
+                                                                                                           "value":  "={{ $(\u0027Loop Over Items\u0027).item.json.category }}",
+                                                                                                           "type":  "string"
+                                                                                                       },
+                                                                                                       {
+                                                                                                           "id":  "b3d7b77b-8903-4558-a333-6c7ad132979c",
+                                                                                                           "name":  "interests",
+                                                                                                           "value":  "={{ $(\u0027Loop Over Items\u0027).item.json.interests }}",
+                                                                                                           "type":  "string"
+                                                                                                       }
+                                                                                                   ]
+                                                                               },
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "type":  "n8n-nodes-base.set",
+                                            "typeVersion":  3.5,
+                                            "position":  [
+                                                             1264,
+                                                             -144
+                                                         ],
+                                            "id":  "e17aeaed-e9f2-4de2-87ed-d6e97fb86d41",
+                                            "name":  "Set and Normalize Fields"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "authentication":  "serviceAccount",
+                                                               "documentId":  {
+                                                                                  "__rl":  true,
+                                                                                  "value":  "1ZNvbkrfawwUTD-SI30v7AkuRLYk3HSIxCq7K63lAqSs",
+                                                                                  "mode":  "list",
+                                                                                  "cachedResultName":  "Newsletter AI",
+                                                                                  "cachedResultUrl":  "https://docs.google.com/spreadsheets/d/1ZNvbkrfawwUTD-SI30v7AkuRLYk3HSIxCq7K63lAqSs/edit?usp=drivesdk"
+                                                                              },
+                                                               "sheetName":  {
+                                                                                 "__rl":  true,
+                                                                                 "value":  1925462326,
+                                                                                 "mode":  "list",
+                                                                                 "cachedResultName":  "Taxonomy",
+                                                                                 "cachedResultUrl":  "https://docs.google.com/spreadsheets/d/1ZNvbkrfawwUTD-SI30v7AkuRLYk3HSIxCq7K63lAqSs/edit#gid=1925462326"
+                                                                             },
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "type":  "n8n-nodes-base.googleSheets",
+                                            "typeVersion":  4.7,
+                                            "position":  [
+                                                             -96,
+                                                             -144
+                                                         ],
+                                            "id":  "26ffa587-71e3-4f4c-8f2b-fb372ecd4d25",
+                                            "name":  "Google Sheets Taxonomy",
+                                            "executeOnce":  true,
+                                            "credentials":  {
+                                                                "googleApi":  {
+                                                                                  "id":  "QDZJ8vhUtTE7APZ4",
+                                                                                  "name":  "Google Service Account account"
+                                                                              }
+                                                            }
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "authentication":  "serviceAccount",
+                                                               "documentId":  {
+                                                                                  "__rl":  true,
+                                                                                  "value":  "1ZNvbkrfawwUTD-SI30v7AkuRLYk3HSIxCq7K63lAqSs",
+                                                                                  "mode":  "list",
+                                                                                  "cachedResultName":  "Newsletter AI",
+                                                                                  "cachedResultUrl":  "https://docs.google.com/spreadsheets/d/1ZNvbkrfawwUTD-SI30v7AkuRLYk3HSIxCq7K63lAqSs/edit?usp=drivesdk"
+                                                                              },
+                                                               "sheetName":  {
+                                                                                 "__rl":  true,
+                                                                                 "value":  "gid=0",
+                                                                                 "mode":  "list",
+                                                                                 "cachedResultName":  "Feeds",
+                                                                                 "cachedResultUrl":  "https://docs.google.com/spreadsheets/d/1ZNvbkrfawwUTD-SI30v7AkuRLYk3HSIxCq7K63lAqSs/edit#gid=0"
+                                                                             },
+                                                               "filtersUI":  {
+                                                                                 "values":  [
+
+                                                                                            ]
+                                                                             },
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "type":  "n8n-nodes-base.googleSheets",
+                                            "typeVersion":  4.7,
+                                            "position":  [
+                                                             128,
+                                                             -144
+                                                         ],
+                                            "id":  "7137f14d-b3f4-40b3-90d9-7aa6d86d5649",
+                                            "name":  "Google Sheets Feeds",
+                                            "executeOnce":  true,
+                                            "credentials":  {
+                                                                "googleApi":  {
+                                                                                  "id":  "QDZJ8vhUtTE7APZ4",
+                                                                                  "name":  "Google Service Account account"
+                                                                              }
+                                                            }
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "type":  "n8n-nodes-base.splitInBatches",
+                                            "typeVersion":  3,
+                                            "position":  [
+                                                             592,
+                                                             -144
+                                                         ],
+                                            "id":  "dd02968e-ee22-4c90-8f4c-4b617bddd3f8",
+                                            "name":  "Loop Over Items"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "method":  "POST",
+                                                               "url":  "http://host.docker.internal:6333/collections/ai_news_loc/points/scroll",
+                                                               "sendBody":  true,
+                                                               "specifyBody":  "json",
+                                                               "jsonBody":  "={\n  \"filter\": {\n    \"must\": [\n      {\n        \"key\": \"metadata.link\",\n        \"match\": {\n          \"value\": \"{{ $json.link }}\"\n        }\n      }\n    ]\n  },\n  \"limit\": 1\n}",
+                                                               "options":  {
+                                                                               "response":  {
+                                                                                                "response":  {
+                                                                                                                 "fullResponse":  true
+                                                                                                             }
+                                                                                            }
+                                                                           }
+                                                           },
+                                            "type":  "n8n-nodes-base.httpRequest",
+                                            "typeVersion":  4.5,
+                                            "position":  [
+                                                             1488,
+                                                             -144
+                                                         ],
+                                            "id":  "4e03bdde-1d08-4e60-9db0-481d95ed90b8",
+                                            "name":  "HTTP Request"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "promptType":  "define",
+                                                               "text":  "=Tytuł: {{ $(\u0027Set and Normalize Fields\u0027).item.json.title }}\n  Fragment: {{ $(\u0027Set and Normalize Fields\u0027).item.json.content ? $(\u0027Set and Normalize Fields\u0027).item.json.content.slice(0, 20000) : \u0027\u0027 }}",
+                                                               "options":  {
+                                                                               "systemMessage":  "Jesteś rygorystycznym filtrem merytorycznym dla newslettera technologicznego.\nTwoim zadaniem jest ocena potencjału artykułu w skali od 1 do 10 pod kątem zgodności z zainteresowaniami odbiorcy.\n\nKategoria źródła: {{ $(\u0027Set and Normalize Fields\u0027).item.json.category }}\nPriorytetowe zagadnienia (Interests):\n{{ $(\u0027Set and Normalize Fields\u0027).item.json.interests }}\n\nZasady punktacji:\n- 8-10: Artykuł bezpośrednio dotyczy priorytetowych tematów (konkretne wdrożenia, architektura, deep tech, modele, analizy ilościowe).\n- 5-7: Pokrewny temat technologiczny, ale ogólny lub częściowo marketingowy.\n- 1-4: Szum, popkultura, plotki sprzętowe, powierzchowne recenzje konsumenckie, reklamy.\n\nOdpowiedz wyłącznie poprawnym obiektem JSON:\n{\n  \"score\": \u003cliczba całkowita 1-10\u003e,\n  \"reasoning\": \"\u003c1 zdanie uzasadnienia po polsku\u003e\"\n}"
+                                                                           }
+                                                           },
+                                            "type":  "@n8n/n8n-nodes-langchain.agent",
+                                            "typeVersion":  3.1,
+                                            "position":  [
+                                                             1936,
+                                                             -160
+                                                         ],
+                                            "id":  "064d1f4e-0c9f-4347-98c5-a6dc5ac9b465",
+                                            "name":  "AI Agent"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "mode":  "insert",
+                                                               "qdrantCollection":  {
+                                                                                        "__rl":  true,
+                                                                                        "value":  "ai_news_loc",
+                                                                                        "mode":  "id"
+                                                                                    },
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "type":  "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+                                            "typeVersion":  1.3,
+                                            "position":  [
+                                                             2560,
+                                                             -160
+                                                         ],
+                                            "id":  "c94f946f-82ed-403d-8f35-e44547ce9662",
+                                            "name":  "Qdrant Vector Store",
+                                            "credentials":  {
+                                                                "qdrantApi":  {
+                                                                                  "id":  "p6QaYIGXVwffQRsw",
+                                                                                  "name":  "Qdrant account"
+                                                                              }
+                                                            }
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "conditions":  {
+                                                                                  "options":  {
+                                                                                                  "caseSensitive":  true,
+                                                                                                  "leftValue":  "",
+                                                                                                  "typeValidation":  "strict",
+                                                                                                  "version":  3
+                                                                                              },
+                                                                                  "conditions":  [
+                                                                                                     {
+                                                                                                         "id":  "99db23bb-0b1d-4fe4-a952-b739be2a0071",
+                                                                                                         "leftValue":  "={{ $json.body.result.points.length }}",
+                                                                                                         "rightValue":  0,
+                                                                                                         "operator":  {
+                                                                                                                          "type":  "number",
+                                                                                                                          "operation":  "equals"
+                                                                                                                      }
+                                                                                                     }
+                                                                                                 ],
+                                                                                  "combinator":  "and"
+                                                                              },
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "type":  "n8n-nodes-base.if",
+                                            "typeVersion":  2.3,
+                                            "position":  [
+                                                             1712,
+                                                             -144
+                                                         ],
+                                            "id":  "6f2ae22b-a6a8-45db-bb19-74e35ddca913",
+                                            "name":  "If"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "jsonMode":  "expressionData",
+                                                               "jsonData":  "=# {{ $json.title }}\n{{ $json.content }}",
+                                                               "textSplittingMode":  "custom",
+                                                               "options":  {
+                                                                               "metadata":  {
+                                                                                                "metadataValues":  [
+                                                                                                                       {
+                                                                                                                           "name":  "title",
+                                                                                                                           "value":  "={{ $json.title }}"
+                                                                                                                       },
+                                                                                                                       {
+                                                                                                                           "name":  "createDate",
+                                                                                                                           "value":  "={{ $now.toISO() }}"
+                                                                                                                       },
+                                                                                                                       {
+                                                                                                                           "name":  "publishDate",
+                                                                                                                           "value":  "={{ $json.date }}"
+                                                                                                                       },
+                                                                                                                       {
+                                                                                                                           "name":  "link",
+                                                                                                                           "value":  "={{ $json.link }}"
+                                                                                                                       },
+                                                                                                                       {
+                                                                                                                           "name":  "category",
+                                                                                                                           "value":  "={{ $json.category }}"
+                                                                                                                       },
+                                                                                                                       {
+                                                                                                                           "name":  "feed_name",
+                                                                                                                           "value":  "={{ $json.feed_name }}"
+                                                                                                                       },
+                                                                                                                       {
+                                                                                                                           "name":  "relevance_score",
+                                                                                                                           "value":  "={{ $json.relevance_score }}"
+                                                                                                                       }
+                                                                                                                   ]
+                                                                                            }
+                                                                           }
+                                                           },
+                                            "type":  "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+                                            "typeVersion":  1.1,
+                                            "position":  [
+                                                             2704,
+                                                             80
+                                                         ],
+                                            "id":  "0e55332d-51e3-455b-990a-3a1982562d64",
+                                            "name":  "Default Data Loader"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "chunkSize":  6000,
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "type":  "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+                                            "typeVersion":  1,
+                                            "position":  [
+                                                             2736,
+                                                             240
+                                                         ],
+                                            "id":  "d332cf59-7f8c-45cc-adf3-98fcce12e4f7",
+                                            "name":  "Recursive Character Text Splitter"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "jsCode":  "const items = $input.all();\n\nreturn items.map((item, index) =\u003e {\n  let parsed = {};\n  const outputText = item.json.output || \"\";\n\n  try {\n    // Czyszczenie znaczników markdown, backticków i białych znaków\n    const cleanJson = outputText\n      .replace(/```json/gi, \u0027\u0027)\n      .replace(/```/gi, \u0027\u0027)\n      .trim();\n    \n    // Szukamy fragmentu JSON w tekście (na wypadek gdyby model dopisał coś przed/po)\n    const jsonMatch = cleanJson.match(/\\{[\\s\\S]*\\}/);\n    if (jsonMatch) {\n      parsed = JSON.parse(jsonMatch[0]);\n    } else {\n      parsed = JSON.parse(cleanJson);\n    }\n  } catch (e) {\n    parsed = { score: 5, reasoning: \"Błąd parsowania odpowiedzi modelu\" };\n  }\n\n  // Pobieramy dane z węzła \u0027Set and Normalize Fields\u0027 dla DOKŁADNIE TEGO SAMEGO indeksu\n  let original = {};\n  try {\n    original = $(\u0027Set and Normalize Fields\u0027).all()[index]?.json || {};\n  } catch (err) {\n    original = {};\n  }\n\n  return {\n    json: {\n      title: original.title || item.json.title || \"Bez tytułu\",\n      content: original.content || item.json.content || \"\",\n      link: original.link || item.json.link || \"\",\n      date: original.date || item.json.date || \"\",\n      feed_name: original.feed_name || item.json.feed_name || \"\",\n      category: original.category || item.json.category || \"\",\n      relevance_score: Number(parsed.score) || 5,\n      reasoning: parsed.reasoning || \"\"\n    }\n  };\n});"
+                                                           },
+                                            "type":  "n8n-nodes-base.code",
+                                            "typeVersion":  2,
+                                            "position":  [
+                                                             2304,
+                                                             -160
+                                                         ],
+                                            "id":  "94c2799f-e593-4eb9-bf32-cddd6b5ecace",
+                                            "name":  "Parse AI Output"
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "model":  {
+                                                                             "__rl":  true,
+                                                                             "value":  "qwen2.5-7b-instruct-1m",
+                                                                             "mode":  "list",
+                                                                             "cachedResultName":  "qwen2.5-7b-instruct-1m"
+                                                                         },
+                                                               "responsesApiEnabled":  false,
+                                                               "options":  {
+
+                                                                           }
+                                                           },
+                                            "type":  "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+                                            "typeVersion":  1.3,
+                                            "position":  [
+                                                             1952,
+                                                             160
+                                                         ],
+                                            "id":  "346f59d0-cbbb-450e-abbd-a9d9a74e16c0",
+                                            "name":  "OpenAI Chat Model",
+                                            "credentials":  {
+                                                                "openAiApi":  {
+                                                                                  "id":  "tNS7DglW7nqUd3MH",
+                                                                                  "name":  "OpenAI account 2"
+                                                                              }
+                                                            }
+                                        },
+                                        {
+                                            "parameters":  {
+                                                               "model":  "text-embedding-bge-m3",
+                                                               "options":  {
+                                                                               "encodingFormat":  "float"
+                                                                           }
+                                                           },
+                                            "type":  "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+                                            "typeVersion":  1.2,
+                                            "position":  [
+                                                             2560,
+                                                             80
+                                                         ],
+                                            "id":  "ed9d8fb3-5b17-4897-bbe4-58babb620251",
+                                            "name":  "Embeddings OpenAI",
+                                            "credentials":  {
+                                                                "openAiApi":  {
+                                                                                  "id":  "tNS7DglW7nqUd3MH",
+                                                                                  "name":  "OpenAI account 2"
+                                                                              }
+                                                            }
+                                        }
+                                    ],
+                          "connections":  {
+                                              "Schedule Trigger":  {
+                                                                       "main":  [
+                                                                                    [
+                                                                                        {
+                                                                                            "node":  "Google Sheets Taxonomy",
+                                                                                            "type":  "main",
+                                                                                            "index":  0
+                                                                                        }
+                                                                                    ]
+                                                                                ]
+                                                                   },
+                                              "Read RSS News Feeds":  {
+                                                                          "main":  [
+                                                                                       [
+                                                                                           {
+                                                                                               "node":  "Set and Normalize Fields",
+                                                                                               "type":  "main",
+                                                                                               "index":  0
+                                                                                           }
+                                                                                       ]
+                                                                                   ]
+                                                                      },
+                                              "Merge Taxonomy with Feeds":  {
+                                                                                "main":  [
+                                                                                             [
+                                                                                                 {
+                                                                                                     "node":  "Loop Over Items",
+                                                                                                     "type":  "main",
+                                                                                                     "index":  0
+                                                                                                 }
+                                                                                             ]
+                                                                                         ]
+                                                                            },
+                                              "Set and Normalize Fields":  {
+                                                                               "main":  [
+                                                                                            [
+                                                                                                {
+                                                                                                    "node":  "HTTP Request",
+                                                                                                    "type":  "main",
+                                                                                                    "index":  0
+                                                                                                }
+                                                                                            ]
+                                                                                        ]
+                                                                           },
+                                              "Google Sheets Taxonomy":  {
+                                                                             "main":  [
+                                                                                          [
+                                                                                              {
+                                                                                                  "node":  "Google Sheets Feeds",
+                                                                                                  "type":  "main",
+                                                                                                  "index":  0
+                                                                                              }
+                                                                                          ]
+                                                                                      ]
+                                                                         },
+                                              "Google Sheets Feeds":  {
+                                                                          "main":  [
+                                                                                       [
+                                                                                           {
+                                                                                               "node":  "Merge Taxonomy with Feeds",
+                                                                                               "type":  "main",
+                                                                                               "index":  0
+                                                                                           }
+                                                                                       ]
+                                                                                   ]
+                                                                      },
+                                              "Loop Over Items":  {
+                                                                      "main":  [
+                                                                                   [
+
+                                                                                   ],
+                                                                                   [
+                                                                                       {
+                                                                                           "node":  "Read RSS News Feeds",
+                                                                                           "type":  "main",
+                                                                                           "index":  0
+                                                                                       }
+                                                                                   ]
+                                                                               ]
+                                                                  },
+                                              "HTTP Request":  {
+                                                                   "main":  [
+                                                                                [
+                                                                                    {
+                                                                                        "node":  "If",
+                                                                                        "type":  "main",
+                                                                                        "index":  0
+                                                                                    }
+                                                                                ]
+                                                                            ]
+                                                               },
+                                              "AI Agent":  {
+                                                               "main":  [
+                                                                            [
+                                                                                {
+                                                                                    "node":  "Parse AI Output",
+                                                                                    "type":  "main",
+                                                                                    "index":  0
+                                                                                }
+                                                                            ]
+                                                                        ]
+                                                           },
+                                              "Qdrant Vector Store":  {
+                                                                          "main":  [
+                                                                                       [
+                                                                                           {
+                                                                                               "node":  "Loop Over Items",
+                                                                                               "type":  "main",
+                                                                                               "index":  0
+                                                                                           }
+                                                                                       ]
+                                                                                   ]
+                                                                      },
+                                              "If":  {
+                                                         "main":  [
+                                                                      [
+                                                                          {
+                                                                              "node":  "AI Agent",
+                                                                              "type":  "main",
+                                                                              "index":  0
+                                                                          }
+                                                                      ],
+                                                                      [
+                                                                          {
+                                                                              "node":  "Loop Over Items",
+                                                                              "type":  "main",
+                                                                              "index":  0
+                                                                          }
+                                                                      ]
+                                                                  ]
+                                                     },
+                                              "Default Data Loader":  {
+                                                                          "ai_document":  [
+                                                                                              [
+                                                                                                  {
+                                                                                                      "node":  "Qdrant Vector Store",
+                                                                                                      "type":  "ai_document",
+                                                                                                      "index":  0
+                                                                                                  }
+                                                                                              ]
+                                                                                          ]
+                                                                      },
+                                              "Recursive Character Text Splitter":  {
+                                                                                        "ai_textSplitter":  [
+                                                                                                                [
+                                                                                                                    {
+                                                                                                                        "node":  "Default Data Loader",
+                                                                                                                        "type":  "ai_textSplitter",
+                                                                                                                        "index":  0
+                                                                                                                    }
+                                                                                                                ]
+                                                                                                            ]
+                                                                                    },
+                                              "Parse AI Output":  {
+                                                                      "main":  [
+                                                                                   [
+                                                                                       {
+                                                                                           "node":  "Qdrant Vector Store",
+                                                                                           "type":  "main",
+                                                                                           "index":  0
+                                                                                       }
+                                                                                   ]
+                                                                               ]
+                                                                  },
+                                              "OpenAI Chat Model":  {
+                                                                        "ai_languageModel":  [
+                                                                                                 [
+                                                                                                     {
+                                                                                                         "node":  "AI Agent",
+                                                                                                         "type":  "ai_languageModel",
+                                                                                                         "index":  0
+                                                                                                     }
+                                                                                                 ]
+                                                                                             ]
+                                                                    },
+                                              "Embeddings OpenAI":  {
+                                                                        "ai_embedding":  [
+                                                                                             [
+                                                                                                 {
+                                                                                                     "node":  "Qdrant Vector Store",
+                                                                                                     "type":  "ai_embedding",
+                                                                                                     "index":  0
+                                                                                                 }
+                                                                                             ]
+                                                                                         ]
+                                                                    }
+                                          },
+                          "nodeGroups":  [
+
+                                         ],
+                          "authors":  "Grzegorz Majewski",
+                          "name":  "Version 71059055",
+                          "description":  "",
+                          "autosaved":  true,
+                          "createdAt":  "2026-10-24T06:49:06.355Z",
+                          "updatedAt":  "2026-10-25T09:13:02.000Z",
+                          "workflowPublishHistory":  [
+                                                         {
+                                                             "id":  62,
+                                                             "workflowId":  "woufKEDSzl5H4bXI",
+                                                             "versionId":  "71059055-5b2c-413d-a6f4-bb3624558188",
+                                                             "event":  "activated",
+                                                             "userId":  "c420b226-bd57-4407-9ff3-0d9f4cb98767",
+                                                             "createdAt":  "2026-10-25T09:13:02.345Z"
+                                                         }
+                                                     ]
+                      }
+}

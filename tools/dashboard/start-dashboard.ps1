@@ -1,4 +1,4 @@
-# Start Deals Radar Web Dashboard (Port 8080)
+# Start Tools Dashboard Hub (Port 8080)
 $scriptDir = $PSScriptRoot
 Set-Location $scriptDir
 
@@ -15,12 +15,12 @@ if (Test-Path $envPath) {
 }
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host " [START] Deals Radar Operator Dashboard" -ForegroundColor Cyan
-Write-Host " Adres GUI: http://localhost:8080" -ForegroundColor Green
+Write-Host " [START] Tools Dashboard Hub (Modular v2.0.0)" -ForegroundColor Cyan
+Write-Host " Adres Launcher Hub: http://localhost:8080" -ForegroundColor Green
+Write-Host " Adres Deals Radar:  http://localhost:8080/modules/proc_001_deals_radar/" -ForegroundColor Green
 if (-not $env:PG_PASSWORD) {
     Write-Host " [OSTRZEZENIE] Brak PG_PASSWORD w srodowisku lub pliku .env!" -ForegroundColor Yellow
 }
 Write-Host "==========================================================" -ForegroundColor Cyan
 
-node server.js
-
+node core/hub-server.js
