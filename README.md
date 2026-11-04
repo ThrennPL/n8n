@@ -87,24 +87,34 @@ Repozytorium realizuje rygorystyczne wytyczne bezpieczeństwa Secret-Free GitOps
 
 ```
 n8n/
-├── .agent/                  # Reguły, umiejętności i standardy dowodowe dla agentów AI
-│   ├── rules/               # Rygorystyczne reguły (evidence-standard, sdlc-gates, security)
-│   └── skills/              # Dedykowane umiejętności operacyjne (n8n-gitops, phase-auditor)
+├── .agent/                  # Reguły inżynierskie i dedykowane umiejętności operacyjne
+│   ├── rules/               # Rygorystyczne reguły (evidence-standard, sdlc-gates, security, operator-dashboard)
+│   └── skills/              # Umiejętności CLI agenta (n8n-gitops, phase-auditor)
+├── .github/                 # Automatyzacja CI/CD i reguły właścicielskie
+│   ├── workflows/ci.yml     # Automatyczny pipeline GitHub Actions (linter & secrets scanner)
+│   └── CODEOWNERS           # Przypisanie odpowiedzialności za pliki repozytorium
+├── .hooks/                  # Lokalne skrypty Git hooks (pre-commit secrets check)
 ├── common/                  # Współdzielone biblioteki i uniwersalne subworkflowy n8n
-│   ├── code/                # Pomocnicze funkcje JavaScript (helpers.js)
-│   └── subworkflows/        # Globalna obsługa błędów, uniwersalne konektory (db)
+│   ├── code/helpers.js      # Uniwersalne funkcje pomocnicze JavaScript
+│   └── subworkflows/        # Globalna obsługa błędów i generyczne subprocesy
 ├── processes/               # Izolowane procesy biznesowe (każdy proces ma własne SDLC)
 │   ├── proc_001_deals_radar/# [Wdrożony] Proces Deals Radar (monitoring AI & Tech)
 │   └── proc_002_ai_newsletter/# [Wdrożony] Proces AI Newsletter Hub (agregacja & kuracja HITL)
-├── templates/               # Standaryzowane szablony artefaktów (HLD, ADR, Steps, Prompts)
+├── templates/               # Standaryzowane szablony artefaktów (HLD, ADR, Steps, Prompts, Review)
 ├── tools/                   # Narzędzia inżynierskie wspierające cykl wytwórczy
 │   ├── auditor/             # Deterministyczny audytor faz SDLC (audit-phase, approve-phase)
 │   ├── dashboard/           # Tools Dashboard Hub – modułowy portal operatorski UI (Alpine.js + Tailwind)
+│   │   ├── core/            # Silnik Huba, launcher kafelkowy i biblioteka shared-kit.js
+│   │   ├── modules/         # Wtyczki operatorskie per proces biznesowy
+│   │   └── README.md        # Szczegółowa dokumentacja architektury Huba
+│   ├── indexer/             # Generator centralnego grafu wiedzy i powiązań (build-index.ps1)
 │   ├── n8n/                 # Narzędzia GitOps do zarządzania API n8n (deploy, sync, toggle)
 │   ├── security/            # Skanery czystości poświadczeń i ochrony prywatności
 │   └── testing/             # Środowisko testów automatycznych, próbkowania i mocków
+├── docker-compose.yml       # Orkiestracja kontenerów: Tools Dashboard Hub (:8080)
 ├── APPROVALS.md             # [Human-Only] Centralny rejestr formalnych akceptacji faz
 ├── DECISIONS.md             # [Human-Only] Centralny rejestr autoryzowanych decyzji
+├── INDEX.md                 # Dynamicznie generowany rejestr wiedzy i powiązań artefaktów
 ├── AGENTS.md                # Bezwzględne instrukcje operacyjne dla modeli AI
 └── ustalenia-projektu.md    # Szczegółowa specyfikacja środowiska i infrastruktury
 ```
@@ -113,10 +123,53 @@ n8n/
 
 ## 📋 Rejestr Procesów Biznesowych
 
-| ID Procesu | Nazwa Procesu | Status | Faza SDLC | Dokumentacja |
-|---|---|---|---|---|
+| ID Procesu | Nazwa Procesu | Status | Faza SDLC | Dokumentacja | Portal Operatorski |
+|---|---|---|---|---|---|
 | **`proc_001_deals_radar`** | **Deals Radar** – monitoring okazji AI/Tech, dynamiczna kategoryzacja, scoring LLM i router alertów | **PRODUKCYJNY** | `04_development` *(Accepted)* | [README procesu ➔](processes/proc_001_deals_radar/README.md) | [Otwórz Moduł GUI ➔](http://localhost:8080/modules/proc_001_deals_radar/) |
 | **`proc_002_ai_newsletter`** | **AI Newsletter Hub** – potok agregacji, preselekcja Qwen 7B, kuracja HITL i synteza Gemini | **PRODUKCYJNY** | `04_development` *(Accepted)* | [README procesu ➔](processes/proc_002_ai_newsletter/README.md) | [Otwórz Moduł GUI ➔](http://localhost:8080/modules/proc_002_ai_newsletter/) |
+
+---
+
+## 🖥️ Portal Operatorski: Tools Dashboard Hub (:8080)
+
+Centralny portal operatorski [**`tools/dashboard/`**](tools/dashboard/README.md) konsoliduje interfejsy graficzne wszystkich procesów biznesowych pod wspólnym adresem **`http://localhost:8080`**. Zgodnie ze standardem architektonicznym [`.agent/rules/operator-dashboard-standard.md`](.agent/rules/operator-dashboard-standard.md), interfejsy procesów są tworzone jako wtyczki (*plug-in modules*) zasilające wspólny launcher.
+
+```mermaid
+graph TD
+    User([Operator / Human-in-the-Loop]) --> HubUI["Tools Dashboard Hub (:8080)<br><i>Launcher kafelkowy & SharedKit</i>"]
+    HubUI --> Mod1["Moduł /modules/proc_001_deals_radar/<br><b>Deals Radar</b>: Strumień, Kategorie, Suwaki Telegram"]
+    HubUI --> Mod2["Moduł /modules/proc_002_ai_newsletter/<br><b>AI Newsletter</b>: Kuracja, Gotowość, Live Preview HTML"]
+    Mod1 --> PG[("PostgreSQL")]
+    Mod2 --> PG
+    Mod1 --> N8N["Instancja n8n (:5678)"]
+    Mod2 --> N8N
+```
+
+### Dostępne Moduły w Portalu:
+* **[Deals Radar ➔](http://localhost:8080/modules/proc_001_deals_radar/):** Monitoring okazji AI/Tech, zarządzanie regułami powiadomień Telegram, konfiguracja suwaków progu Deal Score, dynamiczne definiowanie kategorii (Narzędzia, Żywność, Moda itp.) oraz inspekcja ofert z nadpisywaniem ręcznym (*Manual Override*).
+* **[AI Newsletter Hub ➔](http://localhost:8080/modules/proc_002_ai_newsletter/):** Pasek gotowości wydania (progi i alerty aging/diversity), kuracja redakcyjna z pełnym stronicowaniem serwerowym i akcjami masowymi (*Bulk Actions*), live preview HTML z notatką redaktora, archiwum numerów oraz zarządzanie subskrybentami i analityka źródeł RSS.
+
+*Szczegółowy opis architektury, kontraktu modułów i sposobu dodawania nowych paneli znajduje się w dedykowanej dokumentacji: [**`tools/dashboard/README.md`**](tools/dashboard/README.md).*
+
+---
+
+## 🚀 Szybki Start Środowiska (Quick Start / Runtime Stack)
+
+Wszystkie usługi środowiska uruchamiane są deterministycznie w kontenerach Docker lub bezpośrednio przez narzędzia CLI:
+
+```powershell
+# 1. Uruchomienie Portalu Operatorskiego Dashboard Hub (Port 8080)
+docker compose up -d
+
+# 2. Alternatywnie: Uruchomienie lokalnego serwera deweloperskiego Node.js
+powershell -File tools/dashboard/start-dashboard.ps1
+
+# 3. Weryfikacja czystości poświadczeń przed commitem
+powershell -File tools/security/sanitize-workflow.ps1 -FullRepoScan
+
+# 4. Przeliczenie centralnego indeksu wiedzy (INDEX.md)
+powershell -File tools/indexer/build-index.ps1
+```
 
 ---
 
