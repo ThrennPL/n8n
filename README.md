@@ -92,13 +92,14 @@ n8n/
 │   └── skills/              # Dedykowane umiejętności operacyjne (n8n-gitops, phase-auditor)
 ├── common/                  # Współdzielone biblioteki i uniwersalne subworkflowy n8n
 │   ├── code/                # Pomocnicze funkcje JavaScript (helpers.js)
-│   └── subworkflows/        # Globalna obsługa błędów, uniwersalne konektory (qdrant, db)
+│   └── subworkflows/        # Globalna obsługa błędów, uniwersalne konektory (db)
 ├── processes/               # Izolowane procesy biznesowe (każdy proces ma własne SDLC)
-│   └── proc_001_deals_radar/# [Wdrożony] Proces Deals Radar (monitoring AI & Tech)
+│   ├── proc_001_deals_radar/# [Wdrożony] Proces Deals Radar (monitoring AI & Tech)
+│   └── proc_002_ai_newsletter/# [Wdrożony] Proces AI Newsletter Hub (agregacja & kuracja HITL)
 ├── templates/               # Standaryzowane szablony artefaktów (HLD, ADR, Steps, Prompts)
 ├── tools/                   # Narzędzia inżynierskie wspierające cykl wytwórczy
 │   ├── auditor/             # Deterministyczny audytor faz SDLC (audit-phase, approve-phase)
-│   ├── dashboard/           # Panel operatorski UI do monitorowania bazy i procesów
+│   ├── dashboard/           # Tools Dashboard Hub – modułowy portal operatorski UI (Alpine.js + Tailwind)
 │   ├── n8n/                 # Narzędzia GitOps do zarządzania API n8n (deploy, sync, toggle)
 │   ├── security/            # Skanery czystości poświadczeń i ochrony prywatności
 │   └── testing/             # Środowisko testów automatycznych, próbkowania i mocków
@@ -114,7 +115,8 @@ n8n/
 
 | ID Procesu | Nazwa Procesu | Status | Faza SDLC | Dokumentacja |
 |---|---|---|---|---|
-| **`proc_001_deals_radar`** | **Deals Radar** – monitoring okazji AI/Tech, ocena LLM i router powiadomień | **PRODUKCYJNY** | `04_development` *(Accepted)* | [Czytaj README procesu ➔](processes/proc_001_deals_radar/README.md) |
+| **`proc_001_deals_radar`** | **Deals Radar** – monitoring okazji AI/Tech, dynamiczna kategoryzacja, scoring LLM i router alertów | **PRODUKCYJNY** | `04_development` *(Accepted)* | [README procesu ➔](processes/proc_001_deals_radar/README.md) | [Otwórz Moduł GUI ➔](http://localhost:8080/modules/proc_001_deals_radar/) |
+| **`proc_002_ai_newsletter`** | **AI Newsletter Hub** – potok agregacji, preselekcja Qwen 7B, kuracja HITL i synteza Gemini | **PRODUKCYJNY** | `04_development` *(Accepted)* | [README procesu ➔](processes/proc_002_ai_newsletter/README.md) | [Otwórz Moduł GUI ➔](http://localhost:8080/modules/proc_002_ai_newsletter/) |
 
 ---
 

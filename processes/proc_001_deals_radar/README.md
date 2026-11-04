@@ -2,7 +2,7 @@
 
 [![Proces Status](https://img.shields.io/badge/Status-Produkcyjny_%2F_Wdrożony-success)](#status-procesu)
 [![Faza SDLC](https://img.shields.io/badge/SDLC-04__development_(Accepted)-2ea44f)](file:///d:/grzegorz/programowanie/n8n/APPROVALS.md)
-[![Model AI](https://img.shields.io/badge/LLM-Qwen_2.5_7B-4B32C3)](https://lmstudio.ai/)
+[![Model AI](https://img.shields.io/badge/LLM-Qwen_2.5_14B-4B32C3)](https://lmstudio.ai/)
 [![Database](https://img.shields.io/badge/PostgreSQL-deals__radar-336791?logo=postgresql&logoColor=white)](file:///d:/grzegorz/programowanie/n8n/processes/proc_001_deals_radar/04_development/init_db.sql)
 
 Autonomiczny proces biznesowy monitorujący okazje cenowe, oferty subskrypcyjne na usługi AI (ChatGPT, Claude, Perplexity, API credits) oraz sprzęt technologiczny (GPU, CPU, dyski SSD, laptopy) z globalnych agregatorów i społeczności.
@@ -36,13 +36,10 @@ flowchart TD
         B3 -.->|Pętla do wyczerpania puli NEW| B1
     end
 
-    subgraph PasC["Mikro-proces C: Notification Router"]
-        C_Trig([Schedule / Webhook]) --> C1["Score Router Switch"]
-        C1 -->|Score >= 80 LUB price_error| C2["🚨 Push Alert Telegram & Planka Urgent"]
-        C1 -->|Score 50 - 79| C3["📋 Dzienny Digest Planka Kanban"]
-        C1 -->|Score < 50 / Off-Topic| C4["🗑️ Oznaczenie w PostgreSQL jako IGNORED"]
-        C2 --> C5["Oznaczenie w PostgreSQL jako NOTIFIED"]
-        C3 --> C5
+    subgraph PasC["Mikro-proces C: Dynamic Alert Router"]
+        C_Trig([Schedule / Webhook]) --> C1["Format Urgent Payload (Reguły Telegram)"]
+        C1 -->|Spełnia próg kategorii & telegram_enabled| C2["🚨 Push Alert Telegram (Mark NOTIFIED)"]
+        C1 -->|Poniżej progu LUB telegram_disabled| C3["📋 Kolejka Przetworzona (Mark NOTIFIED/Digest)"]
     end
 
     A3 -.->|Nowe rekordy 'NEW'| B1
@@ -62,15 +59,15 @@ flowchart TD
 ### 2. Workflow B: LLM Evaluation (`dDaVnzP0St5rNcjU`)
 * **Plik:** [`04_development/workflow_b_evaluator.json`](/processes/proc_001_deals_radar/04_development/workflow_b_evaluator.json)
 * **Wzorzec:** Pętla opróżniająca kolejkę (*Queue Drain Loop*) przetwarzająca pakiety po 5 ofert do wyczerpania puli `NEW`.
-* **Runtime AI:** LM Studio (`qwen2.5-7b-instruct-1m`) via OpenAI-compatible API (`${LM_STUDIO_URL}/v1/chat/completions`).
+* **Runtime AI:** LM Studio (`qwen.qwen2.5-14b-instruct (temperatura 0.0, Structured Outputs JSON)`) via OpenAI-compatible API (`${LM_STUDIO_URL}/v1/chat/completions`).
 * **Domenowe Guardrails:** Ścisła definicja kategorii (`ai_software`, `hardware_it`, `off_topic`). Oferty spoza profilu radaru (odzież, zabawki, chemia) bezwzględnie otrzymują `deal_score = 1` i typ `irrelevant`.
 
 ### 3. Workflow C: Notification Router (`zHiE7hzmABnTIh6F`)
 * **Plik:** [`04_development/workflow_c_router.json`](/processes/proc_001_deals_radar/04_development/workflow_c_router.json)
-* **Węzeł Switch v3 & Filtr Telegram:** Rozdziela oferty wg reguł:
-  * **Wyjście 0 (Pilne / Okazje):** Score $\ge$ 80 -> trafia do węzła `Format Urgent Payload` z filtrem reguł Telegrama (`TELEGRAM_RULES`), a następnie tworzy kartę w Plance.
-  * **Wyjście 1 (Umiarkowane okazje):** Score 50–79 -> karta w Plance w kolumnie dziennego digestu.
-  * **Wyjście 2 (Odrzucone / Fallback):** Score < 50 -> automatyczne oznaczenie jako `IGNORED` w bazie danych.
+* **Dynamiczny Router Alertów Telegram:** Węzeł `Format Urgent Payload` pobiera bieżącą konfigurację z PostgreSQL (`CATEGORIES_CONFIG`) i rozstrzyga o wysyłce powiadomienia w oparciu o:
+  * **Przełącznik kanału:** czy kategoria ma włączony `telegram_enabled: true`?
+  * **Minimalny próg Deal Score:** czy `deal_score >= min_score` zdefiniowany suwakiem dla danej kategorii?
+  * **Błędy Cenowe:** oferty ze statusem `is_price_error = true` generują alert natychmiastowy bez względu na próg punktowy.
 
 ### 4. Workflow D: Queue Drainer (`xHaLwlIJK55OGoQs`)
 * **Plik:** [`04_development/workflow_d_drainer.json`](/processes/proc_001_deals_radar/04_development/workflow_d_drainer.json)
@@ -78,38 +75,17 @@ flowchart TD
 
 ---
 
-## ⚙️ Konfiguracja Reguł Powiadomień Telegram
+## ⚙️ Konfiguracja Reguł Powiadomień Telegram & Kategorii
 
-Filtrowanie alertów Telegram jest zdefiniowane bezpośrednio na poziomie mikroprocesu **Workflow C** (w węźle `Format Urgent Payload`), co zapewnia separację logiki biznesowej procesu od globalnego pliku `.env`.
+Zarządzanie alertami Telegram oraz kategoriami odbywa się w pełni dynamicznie **bezpośrednio w portalu operatorskim** w zakładce **"Reguły Alertów & Ustawienia"**:
+* **Lokalizacja w GUI:** [http://localhost:8080/modules/proc_001_deals_radar/](http://localhost:8080/modules/proc_001_deals_radar/)
+* **Zero-Downtime:** Zmiany suwaków i przełączników zapisywane są w tabeli PostgreSQL `system_settings` (`CATEGORIES_CONFIG`) i są natychmiast respektowane przez Workflow C bez restartu kontenerów czy edycji kodu.
 
-### Domyślna konfiguracja użytkownika:
-Powiadomienia na Telegram wysyłane są **wyłącznie** dla ofert spełniających warunki:
-* **Kategoria `ai_services`** $\rightarrow$ `deal_score` $\ge$ **80**
-* **Kategoria `hardware_it`** $\rightarrow$ `deal_score` $\ge$ **95**
-
-Wszystkie pozostałe okazje (np. Gaming, błędy cenowe w innych kategoriach czy IT ze scorem 80–94) są zapisywane w bazie i trafiają na tablicę Planka, ale **nie generują powiadomienia na telefonie**.
-
-### Jak dostosować progi i dodać kategorie?
-Otwórz w edytorze n8n (lub w pliku [`04_development/workflow_c_router.json`](/processes/proc_001_deals_radar/04_development/workflow_c_router.json)) węzeł **`Format Urgent Payload`**:
-
-```javascript
-// =========================================================================
-// REGULY POWIADOMIEN TELEGRAM (KONFIGURACJA FILTRÓW)
-// Minimalne progi Deal Score (1-100) dla powiadomień Telegram.
-// Kategorie niewymienione poniżej NIE BĘDĄ wysyłane na Telegram.
-// =========================================================================
-const TELEGRAM_RULES = {
-  ai_services: 80,   // AI / Usługi: powiadomienie tylko gdy score >= 80
-  hardware_it: 95,   // Sprzęt IT: powiadomienie tylko gdy score >= 95
-  // gaming: 90,     // Przykład: odkomentuj, aby otrzymywać gry o score >= 90
-};
-
-// Flaga: czy dopuszczać spektakularne błędy cenowe z innych kategorii?
-// false = TYLKO powyższe reguły (AI >= 80 i IT >= 95)
-// true  = powyższe reguły ORAZ dowolny błąd cenowy o score >= 80
-const NOTIFY_ANY_PRICE_ERROR = false;
-```
-Po edycji w kodzie zapisz workflow lub uruchom `powershell -File tools/n8n/deploy-deals-radar.ps1`.
+### Parametry konfiguracyjne per kategoria:
+* **Przełącznik Alert Telegram (ON/OFF):** Włącza lub wyłącza natychmiastowe notyfikacje Push na Telegram dla danej kategorii.
+* **Minimalny Deal Score (1–100):** Precyzyjny suwak określający próg jakościowy oferty kwalifikujący ją do alertu Push (np. 80 dla *Narzędzi*, 90 dla *Mody*, 95 dla *Sprzętu IT*).
+* **Zarządzanie Kategoriami:** Możliwość dodawania własnych kategorii asortymentowych wraz z ikoną emoji, kolorem oraz opisem domenowym (*Domain Grounding*), który automatycznie zasila prompt systemowy modelu AI (*Qwen 2.5 14B*).
+* **Integracja z Botem Telegram:** Konfiguracja `TELEGRAM_BOT_TOKEN` oraz `TELEGRAM_CHAT_ID` z poziomu GUI z testem łączności (*Wyślij Wiadomość Testową*).
 
 
 ---
@@ -141,8 +117,8 @@ CREATE TABLE IF NOT EXISTS deals (
 ## 🖥️ Panel Operatorski (Dashboard)
 
 Do monitorowania stanu bazy danych, inspekcji przetworzonych ofert oraz ręcznego wyzwalania etapów potoku przygotowano dedykowany panel operatorski:
-* **Lokalizacja w repozytorium:** [`tools/dashboard/`](file:///d:/grzegorz/programowanie/n8n/tools/dashboard)
-* **Adres GUI:** [http://localhost:8080](http://localhost:8080)
+* **Lokalizacja w repozytorium:** [`tools/dashboard/modules/proc_001_deals_radar/`](file:///d:/grzegorz/programowanie/n8n/tools/dashboard/modules/proc_001_deals_radar)
+* **Adres GUI w Hubie:** [http://localhost:8080/modules/proc_001_deals_radar/](http://localhost:8080/modules/proc_001_deals_radar/)
 
 ### 1. Wymagania Wstępne (Przed Uruchomieniem)
 
