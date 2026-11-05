@@ -83,7 +83,8 @@ $workflowsToDeploy = @(
     @{ File = "workflow_a_ingestion.json"; Name = "Deals Radar - A: Ingestion & Deduplication" },
     @{ File = "workflow_b_evaluator.json"; Name = "Deals Radar - B: LLM Evaluation" },
     @{ File = "workflow_c_router.json"; Name = "Deals Radar - C: Notification Router" },
-    @{ File = "workflow_d_drainer.json"; Name = "Deals Radar - D: Queue Drainer" }
+    @{ File = "workflow_d_drainer.json"; Name = "Deals Radar - D: Queue Drainer" },
+    @{ File = "workflow_e_cleanup.json"; Name = "Deals Radar - E: Cleanup & Retention" }
 )
 
 $repoRoot = (Resolve-Path "$PSScriptRoot\..\..").Path

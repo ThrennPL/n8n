@@ -1212,5 +1212,45 @@ module.exports = async function register(router, context) {
       res.end(JSON.stringify({ error: err.message }));
     }
   });
+
+  // 23. CZYSZCZENIE RETENCYJNE BAZY (RETENTION CLEANUP)
+  mapRoute('POST', '/actions/cleanup', async (req, res) => {
+    try {
+      const q = `
+        WITH deleted_ignored AS (
+          DELETE FROM deals
+          WHERE (status = 'IGNORED' OR (status = 'EVALUATED' AND deal_score < 50))
+            AND created_at < NOW() - INTERVAL '7 days'
+          RETURNING id
+        ),
+        deleted_notified AS (
+          DELETE FROM deals
+          WHERE status = 'NOTIFIED'
+            AND created_at < NOW() - INTERVAL '30 days'
+          RETURNING id
+        )
+        SELECT 
+          (SELECT count(*) FROM deleted_ignored) as deleted_ignored_count,
+          (SELECT count(*) FROM deleted_notified) as deleted_notified_count;
+      `;
+      const result = await pool.query(q);
+      const row = result.rows[0] || {};
+      const ignoredCount = parseInt(row.deleted_ignored_count) || 0;
+      const notifiedCount = parseInt(row.deleted_notified_count) || 0;
+      const total = ignoredCount + notifiedCount;
+
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({
+        success: true,
+        deleted_ignored: ignoredCount,
+        deleted_notified: notifiedCount,
+        total_deleted: total,
+        message: `Wyczyszczono łącznie ${total} starych ofert (${ignoredCount} zignorowanych > 7 dni, ${notifiedCount} powiadomionych > 30 dni).`
+      }));
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: err.message }));
+    }
+  });
 };
 

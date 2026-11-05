@@ -1,0 +1,135 @@
+{
+  "name": "Deals Radar - E: Cleanup & Retention",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "e-manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        100,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 3 * * *"
+            }
+          ]
+        }
+      },
+      "id": "e-schedule-trigger",
+      "name": "Schedule Trigger (Daily 3 AM)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        100,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "trigger-cleanup",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "e-webhook-trigger",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        100,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH deleted_ignored AS (\n  DELETE FROM deals\n  WHERE (status = 'IGNORED' OR (status = 'EVALUATED' AND deal_score < 50))\n    AND created_at < NOW() - INTERVAL '7 days'\n  RETURNING id\n),\ndeleted_notified AS (\n  DELETE FROM deals\n  WHERE status = 'NOTIFIED'\n    AND created_at < NOW() - INTERVAL '30 days'\n  RETURNING id\n)\nSELECT \n  (SELECT count(*) FROM deleted_ignored) as deleted_ignored_count,\n  (SELECT count(*) FROM deleted_notified) as deleted_notified_count;",
+        "options": {}
+      },
+      "id": "e-postgres-cleanup",
+      "name": "Postgres Retention Cleanup",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        380,
+        380
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "ixK5tYWyxjm8Bp0C",
+          "name": "Deals PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first()?.json || {};\nconst ignoredCount = parseInt(item.deleted_ignored_count) || 0;\nconst notifiedCount = parseInt(item.deleted_notified_count) || 0;\nconst totalDeleted = ignoredCount + notifiedCount;\n\nreturn [{\n  json: {\n    success: true,\n    message: `Czyszczenie retencyjne zakończone: usunięto łącznie ${totalDeleted} rekordów (${ignoredCount} zignorowanych > 7 dni, ${notifiedCount} powiadomionych > 30 dni).`,\n    deleted_ignored: ignoredCount,\n    deleted_notified: notifiedCount,\n    total_deleted: totalDeleted,\n    executed_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "e-format-summary",
+      "name": "Format Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        380
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Postgres Retention Cleanup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger (Daily 3 AM)": {
+      "main": [
+        [
+          {
+            "node": "Postgres Retention Cleanup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Postgres Retention Cleanup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Retention Cleanup": {
+      "main": [
+        [
+          {
+            "node": "Format Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
