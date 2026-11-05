@@ -578,8 +578,35 @@ module.exports = async function register(router, context) {
   // =========================================================================
   // ETAP 2: HITL (HUMAN-IN-THE-LOOP) & AKCJE OPERATORSKIE
   // =========================================================================
+  // POMOCNICZE: FORMATOWANIE WIADOMOŚCI TELEGRAM (HTML + PLAIN FALLBACK)
+  // =========================================================================
 
-  function formatTelegramMessage(deal, ext, categories = []) {
+  function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  const DEAL_TYPE_LABELS = {
+    price_error: 'Błąd Cenowy',
+    hardware_discount: 'Przecena Sprzętowa',
+    subscription_deal: 'Subskrypcja / AI',
+    gaming_deal: 'Okazja Gamingowa',
+    rtv_agd_deal: 'Elektronika / AGD',
+    hot_deal: 'Gorąca Okazja',
+    normal_deal: 'Promocja'
+  };
+
+  function formatDealType(dealType) {
+    if (!dealType) return 'Promocja';
+    return DEAL_TYPE_LABELS[dealType] || dealType.replace(/_/g, ' ');
+  }
+
+  function formatTelegramMessageHtml(deal, ext, categories = []) {
     const isError = Boolean(ext.is_price_error || deal.deal_type === 'price_error');
     const categoryKey = ext.category || 'other';
 
@@ -588,13 +615,54 @@ module.exports = async function register(router, context) {
     const catLabel = catObj?.label ? `[${catObj.label.toUpperCase()}]` : `[${categoryKey.toUpperCase()}]`;
     const catTag = `${catIcon} ${catLabel}`;
 
-    const header = isError ? `🚨 *${catTag} - PILNA ANOMALIA*` : `🔥 *${catTag}*`;
-    const summary = ext.summary_pl || 'Brak szczegółowego opisu.';
+    const header = isError ? `🚨 <b>${escapeHtml(catTag)} - PILNA ANOMALIA</b>` : `🔥 <b>${escapeHtml(catTag)}</b>`;
+    const title = escapeHtml(deal.title || 'Brak tytułu');
+    const summary = escapeHtml(ext.summary_pl || 'Brak szczegółowego opisu.');
     const score = deal.deal_score ?? ext.deal_score ?? 0;
+    const typeLabel = escapeHtml(formatDealType(deal.deal_type));
     
     let priceLine = '';
     if (ext.promo_price) {
-      priceLine = `💰 *Cena:* ${ext.promo_price}`;
+      priceLine = `💰 <b>Cena:</b> ${escapeHtml(ext.promo_price)}`;
+      if (ext.regular_price) priceLine += ` (zamiast ${escapeHtml(ext.regular_price)})`;
+      if (ext.discount_pct) priceLine += ` [ -${escapeHtml(ext.discount_pct)}% ]`;
+      priceLine += '\n';
+    }
+    
+    let couponLine = '';
+    if (ext.coupon_code) {
+      couponLine = `🎟️ <b>Kod:</b> <code>${escapeHtml(ext.coupon_code)}</code>\n`;
+    }
+    
+    let merchantLine = '';
+    if (ext.merchant) {
+      merchantLine = `🏪 <b>Sklep:</b> ${escapeHtml(ext.merchant)}\n`;
+    }
+
+    const safeUrl = deal.url ? deal.url.replace(/"/g, '%22') : '';
+    const linkLine = safeUrl ? `🔗 <b>Link:</b> <a href="${safeUrl}">${escapeHtml(deal.url)}</a>` : '';
+
+    return `${header}\n\n<b>${title}</b>\n\n📊 <b>Score:</b> ${score}/100\n🏷️ <b>Kategoria:</b> ${escapeHtml(catTag)}\n🏷️ <b>Typ:</b> ${typeLabel}\n${priceLine}${couponLine}${merchantLine}\n📝 <b>Podsumowanie:</b>\n${summary}\n\n${linkLine}`.trim();
+  }
+
+  function formatTelegramMessagePlain(deal, ext, categories = []) {
+    const isError = Boolean(ext.is_price_error || deal.deal_type === 'price_error');
+    const categoryKey = ext.category || 'other';
+
+    const catObj = categories.find(c => c.id === categoryKey);
+    const catIcon = catObj?.icon || (isError ? '🚨' : '🔥');
+    const catLabel = catObj?.label ? `[${catObj.label.toUpperCase()}]` : `[${categoryKey.toUpperCase()}]`;
+    const catTag = `${catIcon} ${catLabel}`;
+
+    const header = isError ? `🚨 ${catTag} - PILNA ANOMALIA` : `🔥 ${catTag}`;
+    const title = deal.title || 'Brak tytułu';
+    const summary = ext.summary_pl || 'Brak szczegółowego opisu.';
+    const score = deal.deal_score ?? ext.deal_score ?? 0;
+    const typeLabel = formatDealType(deal.deal_type);
+    
+    let priceLine = '';
+    if (ext.promo_price) {
+      priceLine = `💰 Cena: ${ext.promo_price}`;
       if (ext.regular_price) priceLine += ` (zamiast ${ext.regular_price})`;
       if (ext.discount_pct) priceLine += ` [ -${ext.discount_pct}% ]`;
       priceLine += '\n';
@@ -602,15 +670,22 @@ module.exports = async function register(router, context) {
     
     let couponLine = '';
     if (ext.coupon_code) {
-      couponLine = `🎟️ *Kod:* \`${ext.coupon_code}\`\n`;
+      couponLine = `🎟️ Kod: ${ext.coupon_code}\n`;
     }
     
     let merchantLine = '';
     if (ext.merchant) {
-      merchantLine = `🏪 *Sklep:* ${ext.merchant}\n`;
+      merchantLine = `🏪 Sklep: ${ext.merchant}\n`;
     }
 
-    return `${header}\n\n*${deal.title}*\n\n📊 *Score:* ${score}/100\n🏷️ *Kategoria:* ${catTag}\n🏷️ *Typ:* ${deal.deal_type || 'promocja'}\n${priceLine}${couponLine}${merchantLine}\n📝 *Podsumowanie:*\n${summary}\n\n🔗 *Link:* ${deal.url}`;
+    const linkLine = deal.url ? `🔗 Link: ${deal.url}` : '';
+
+    return `${header}\n\n${title}\n\n📊 Score: ${score}/100\n🏷️ Kategoria: ${catTag}\n🏷️ Typ: ${typeLabel}\n${priceLine}${couponLine}${merchantLine}\n📝 Podsumowanie:\n${summary}\n\n${linkLine}`.trim();
+  }
+
+  // Wsteczna kompatybilność
+  function formatTelegramMessage(deal, ext, categories = []) {
+    return formatTelegramMessagePlain(deal, ext, categories);
   }
 
   async function getTelegramConfig() {
@@ -730,17 +805,18 @@ module.exports = async function register(router, context) {
       const deal = dealRes.rows[0];
       const ext = typeof deal.extracted_data === 'string' ? JSON.parse(deal.extracted_data) : (deal.extracted_data || {});
       const categories = await getCategoriesConfig();
-      const message = formatTelegramMessage(deal, ext, categories);
+      const plainMessage = formatTelegramMessagePlain(deal, ext, categories);
+      const htmlMessage = formatTelegramMessageHtml(deal, ext, categories);
 
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ success: true, message }));
+      res.end(JSON.stringify({ success: true, message: plainMessage, html: htmlMessage }));
     } catch (err) {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: err.message }));
     }
   });
 
-  // 13. WYMUSZENIE WYSYŁKI ALERTU NA TELEGRAM (FORCE PUSH)
+  // 13. WYMUSZENIE WYSYŁKI ALERTU NA TELEGRAM (FORCE PUSH Z AUTO-FALLBACKIEM)
   const notifyTelegramHandler = async (req, res, params) => {
     try {
       const id = parseInt(params.id);
@@ -754,7 +830,8 @@ module.exports = async function register(router, context) {
       const deal = dealRes.rows[0];
       const ext = typeof deal.extracted_data === 'string' ? JSON.parse(deal.extracted_data) : (deal.extracted_data || {});
       const categories = await getCategoriesConfig();
-      const message = formatTelegramMessage(deal, ext, categories);
+      const htmlMessage = formatTelegramMessageHtml(deal, ext, categories);
+      const plainMessage = formatTelegramMessagePlain(deal, ext, categories);
 
       const { botToken, chatId } = await getTelegramConfig();
 
@@ -763,24 +840,42 @@ module.exports = async function register(router, context) {
         res.end(JSON.stringify({ 
           success: false, 
           error: 'Brak skonfigurowanego tokenu Telegram (TELEGRAM_BOT_TOKEN) lub Chat ID (TELEGRAM_CHAT_ID). Skonfiguruj je w zakładce Ustawienia lub w pliku .env.',
-          telegram_message: message
+          telegram_message: plainMessage
         }));
         return;
       }
 
-      const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      // Próba 1: Wysyłka sformatowanego HTML
+      let tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chat_id: chatId,
-          text: message,
-          parse_mode: 'Markdown',
+          text: htmlMessage,
+          parse_mode: 'HTML',
           disable_web_page_preview: false
         }),
         signal: AbortSignal.timeout(10000)
       });
 
-      const tgData = await tgRes.json();
+      let tgData = await tgRes.json();
+
+      // Próba 2: Fallback na Plain Text jeśli Telegram zgłosi błąd parsowania encji
+      if (!tgRes.ok || !tgData.ok) {
+        console.warn('Ostrzeżenie: Telegram odrzucił format HTML (' + (tgData.description || tgRes.status) + '), próba wysyłki w trybie czystego tekstu...');
+        tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: chatId,
+            text: plainMessage,
+            disable_web_page_preview: false
+          }),
+          signal: AbortSignal.timeout(10000)
+        });
+        tgData = await tgRes.json();
+      }
+
       if (!tgRes.ok || !tgData.ok) {
         throw new Error(tgData.description || `Błąd HTTP ${tgRes.status} z API Telegrama`);
       }
@@ -795,7 +890,7 @@ module.exports = async function register(router, context) {
       res.end(JSON.stringify({
         success: true,
         message: 'Powiadomienie zostało pomyślnie wysłane na kanał Telegram!',
-        telegram_message: message
+        telegram_message: plainMessage
       }));
     } catch (err) {
       console.error('Błąd wysyłki Telegram:', err);

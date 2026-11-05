@@ -1820,13 +1820,14 @@
         },
 
         // Kopiowanie kodu rabatowego
-        copyCoupon(code) {
+        async copyCoupon(code) {
           if (!code) return;
-          navigator.clipboard.writeText(code).then(() => {
+          const ok = await SharedKit.copyToClipboard(code);
+          if (ok) {
             SharedKit.showToast(`Skopiowano kupon: ${code}`, 'success', 2000);
-          }).catch(() => {
+          } else {
             SharedKit.showToast(`Kupon: ${code}`, 'info');
-          });
+          }
         },
 
         // Inspekcja oferty w modalu
@@ -1914,8 +1915,12 @@
             const res = await fetch(`/api/proc_001_deals_radar/deals/${deal.id}/telegram-preview`);
             const data = await res.json();
             if (res.ok && data.message) {
-              await navigator.clipboard.writeText(data.message);
-              SharedKit.showToast('📋 Skopiowano formatkę alertu Telegram do schowka!', 'success');
+              const ok = await SharedKit.copyToClipboard(data.message);
+              if (ok) {
+                SharedKit.showToast('📋 Skopiowano formatkę alertu Telegram do schowka!', 'success');
+              } else {
+                SharedKit.showToast('Nie udało się skopiować do schowka', 'error');
+              }
             } else {
               SharedKit.showToast('Nie udało się pobrać treści alertu', 'error');
             }
@@ -2193,13 +2198,14 @@
           }
         },
 
-        copyRawJson() {
+        async copyRawJson() {
           const jsonStr = JSON.stringify(this.activeExt || {}, null, 2);
-          navigator.clipboard.writeText(jsonStr).then(() => {
+          const ok = await SharedKit.copyToClipboard(jsonStr);
+          if (ok) {
             SharedKit.showToast('Skopiowano JSON do schowka!', 'success');
-          }).catch(() => {
+          } else {
             SharedKit.showToast('Nie udało się skopiować do schowka', 'error');
-          });
+          }
         },
 
         getCategoryLabel(category) {

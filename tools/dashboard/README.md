@@ -128,3 +128,4 @@ Skrypt automatycznie:
 3. Stwórz `routes.js` rejestrujący dedykowane trasy API pod `/api/<nowy_proces>/*`.
 4. Stwórz `public/index.html` z przyciskiem powrotu do Huba (`← Hub`) i deklaratywnym UI w Alpine.js.
 5. Po odświeżeniu strony `http://localhost:8080` kafelek nowego modułu pojawi się automatycznie na liście procesów!
+
