@@ -29,7 +29,7 @@
       "typeVersion": 1.2,
       "position": [
         60,
-        400
+        380
       ]
     },
     {
@@ -45,22 +45,22 @@
       "typeVersion": 2,
       "position": [
         60,
-        600
+        560
       ]
     },
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id, canonical_url_hash, source, title, url, raw_payload, (SELECT value FROM system_settings WHERE key = 'CATEGORIES_CONFIG') as categories_json FROM deals WHERE status = 'NEW' ORDER BY created_at DESC LIMIT 1;",
+        "query": "SELECT id, canonical_url_hash, source, title, url, raw_payload, (SELECT value FROM system_settings WHERE key = 'CATEGORIES_CONFIG') as categories_json FROM deals WHERE status = 'NEW' ORDER BY created_at DESC LIMIT 5;",
         "options": {}
       },
       "id": "b-postgres-fetch-new",
-      "name": "Fetch NEW Deals",
+      "name": "Fetch NEW Deals (Batch of 5)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
         320,
-        300
+        380
       ],
       "credentials": {
         "postgres": {
@@ -97,20 +97,33 @@
       "typeVersion": 2,
       "position": [
         540,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "b-loop-deals",
+      "name": "Loop Over Deals (1 by 1)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        780,
         300
       ]
     },
     {
       "parameters": {
-        "jsCode": "// Przygotowanie dynamicznych promptów dla LM Studio Qwen 2.5\nreturn $input.all().map(item => {\n  const deal = item.json;\n  const rawPayload = typeof deal.raw_payload === 'string' ? JSON.parse(deal.raw_payload) : (deal.raw_payload || {});\n  const title = deal.title || 'Brak tytułu';\n  const description = (rawPayload.selftext || rawPayload.description || '').slice(0, 3000);\n  const source = deal.source || 'nieznane';\n  const numComments = rawPayload.num_comments || 0;\n\n  // Parsowanie dynamicznych kategorii z bazy danych\n  let categories = [];\n  try {\n    if (deal.categories_json) {\n      categories = typeof deal.categories_json === 'string' ? JSON.parse(deal.categories_json) : deal.categories_json;\n    }\n  } catch (e) {}\n\n  let catLines = '';\n  let enumValues = '';\n  if (Array.isArray(categories) && categories.length > 0) {\n    catLines = categories.map((cat, idx) => {\n      const desc = (cat.description || cat.label || '').slice(0, 300);\n      return (idx + 1) + '. \"' + cat.id + '\" (' + cat.label + '):\\n   - ZAKRES / ASORTYMENT: ' + desc;\n    }).join('\\n');\n    enumValues = categories.map(c => '\"' + c.id + '\"').join(' | ');\n  } else {\n    catLines = '1. \"ai_services\" (Target Core): Subskrypcje LLM, kredyty API, asystenci kodowania.\\n2. \"hardware_it\" (Target Core): Komponenty PC, laptopy, monitory, peryferia.\\n3. \"gaming\" (Target Core): Gry, konsole, kontrolery.\\n4. \"electronics_rtv\" (Tylko błędy cenowe): Smartfony, TV, audio.\\n5. \"appliances_agd\" (Tylko błędy cenowe): AGD, ekspresy do kawy.\\n6. \"other\": Pozostały asortyment.';\n    enumValues = '\"ai_services\" | \"hardware_it\" | \"gaming\" | \"electronics_rtv\" | \"appliances_agd\" | \"other\"';\n  }\n\n  const systemPrompt = \"Jesteś rygorystycznym analitykiem okazji zakupowych dla radaru technologicznego (Deals Radar).\\n\" +\n\"Twój cel: wyłapywanie wartościowych okazji oraz autentycznych, spektakularnych błędów cenowych (price error) na dowolny asortyment.\\n\\n\" +\n\"RYGORYSTYCZNA KATEGORYZACJA DOMENOWA (pole \\\"category\\\"):\\n\" +\n\"Przypisz ofertę do DOKŁADNIE JEDNEJ z poniższych kategorii na podstawie jej asortymentu:\\n\" +\ncatLines + \"\\n\\n\" +\n\"ZASADY PUNKTACJI DEAL_SCORE (1-100) I TYPU:\\n\" +\n\"- KATEGORIE DOCELOWE / AKTYWNE (np. usługi AI, sprzęt IT, gaming, narzędzia, żywność, odzież itp.):\\n\" +\n\"  - 80-100: Rewelacyjna okazja (>40-50% realnego rabatu, darmowy dostęp długoterminowy, błąd cenowy lub spektakularna oferta).\\n\" +\n\"  - 50-79: Dobra, solidna przecena handlowa na wartościowy asortyment.\\n\" +\n\"  - 1-49: Słaba oferta, przestarzały towar, znikomy rabat lub spam.\\n\" +\n\"- SPEKTAKULARNE BŁĘDY CENOWE (price_error na dowolny asortyment):\\n\" +\n\"  - Ewidentne pomyłki sklepu (obniżka >80% lub cena bliska 0 zł) otrzymują deal_score >= 80 oraz is_price_error = true.\\n\" +\n\"- KATEGORIE OGÓLNE OGRANICZONE DO BŁĘDÓW CENOWYCH (\\\"electronics_rtv\\\", \\\"appliances_agd\\\", \\\"other\\\"):\\n\" +\n\"  - Zwykłe promocje (rabat 10-40% na pralkę, telewizor czy hotel) to ZAWSZE deal_score: 1-5 oraz deal_type: \\\"irrelevant\\\".\\n\\n\" +\n\"EKSTRAKCJA DANYCH TRANSAKCYJNYCH:\\n\" +\n\"- promo_price: Wykryta cena promocyjna z walutą (np. \\\"219 zł\\\", \\\"£11.49\\\", \\\"0 zł\\\") lub null.\\n\" +\n\"- regular_price: Wykryta cena wyjściowa/przekreślona lub rynkowa (np. \\\"399 zł\\\") lub null.\\n\" +\n\"- discount_pct: Obliczona lub podana wartość % rabatu (liczba całkowita 0-100) lub null.\\n\" +\n\"- coupon_code: Wykryty kod rabatowy do wpisania w koszyku (np. \\\"BLACKWEEK\\\") lub null jeśli brak.\\n\" +\n\"- merchant: Wykryty sklep/platforma (np. \\\"Allegro\\\", \\\"Amazon\\\", \\\"AliExpress\\\", \\\"Humble Bundle\\\") lub null.\\n\" +\n\"- requirements: Lista warunków koniecznych (np. [\\\"Wymaga Allegro Smart\\\", \\\"Start o 19:00\\\", \\\"Tylko dla nowych\\\"]) lub [].\\n\" +\n\"- verdict_rationale: 1 zwięzłe zdanie uzasadniające przyznany score i typ.\\n\\n\" +\n\"Zwróć WYŁĄCZNIE poprawny obiekt JSON:\\n\" +\n\"{\\n\" +\n\"  \\\"category\\\": \" + enumValues + \",\\n\" +\n\"  \\\"deal_score\\\": number,\\n\" +\n\"  \\\"deal_type\\\": \\\"price_error\\\" | \\\"hardware_discount\\\" | \\\"cloud_credit\\\" | \\\"bundle\\\" | \\\"partnership\\\" | \\\"irrelevant\\\" | \\\"other\\\",\\n\" +\n\"  \\\"is_price_error\\\": boolean,\\n\" +\n\"  \\\"sentiment\\\": \\\"positive\\\" | \\\"neutral\\\" | \\\"negative\\\",\\n\" +\n\"  \\\"summary_pl\\\": \\\"zwięzłe, merytoryczne podsumowanie po polsku (1-2 zdania)\\\",\\n\" +\n\"  \\\"key_factors\\\": [\\\"czynnik 1\\\", \\\"czynnik 2\\\"],\\n\" +\n\"  \\\"estimated_risk\\\": \\\"low\\\" | \\\"medium\\\" | \\\"high\\\",\\n\" +\n\"  \\\"promo_price\\\": string | null,\\n\" +\n\"  \\\"regular_price\\\": string | null,\\n\" +\n\"  \\\"discount_pct\\\": number | null,\\n\" +\n\"  \\\"coupon_code\\\": string | null,\\n\" +\n\"  \\\"merchant\\\": string | null,\\n\" +\n\"  \\\"requirements\\\": string[],\\n\" +\n\"  \\\"verdict_rationale\\\": \\\"krótkie uzasadnienie decyzji modelu\\\"\\n\" +\n\"}\";\n\n  const userPrompt = \"Przeanalizuj ofertę:\\nŹródło: \" + source + \"\\nTytuł: \" + title + \"\\nLiczba komentarzy: \" + numComments + \"\\nOpis:\\n\" + description;\n\n  return {\n    json: {\n      deal_id: deal.id,\n      canonical_url_hash: deal.canonical_url_hash,\n      model: \"google/gemma-4-e4b\",\n      messages: [\n        { role: \"system\", content: systemPrompt },\n        { role: \"user\", content: userPrompt }\n      ],\n      temperature: 0.0\n    }\n  };\n});"
+        "jsCode": "// Przygotowanie dynamicznych promptów dla LM Studio Google Gemma 4 E4B\nreturn $input.all().map(item => {\n  const deal = item.json;\n  const rawPayload = typeof deal.raw_payload === 'string' ? JSON.parse(deal.raw_payload) : (deal.raw_payload || {});\n  const title = deal.title || 'Brak tytułu';\n  const description = (rawPayload.selftext || rawPayload.description || '').slice(0, 3000);\n  const source = deal.source || 'nieznane';\n  const numComments = rawPayload.num_comments || 0;\n\n  // Parsowanie dynamicznych kategorii z bazy danych\n  let categories = [];\n  try {\n    if (deal.categories_json) {\n      categories = typeof deal.categories_json === 'string' ? JSON.parse(deal.categories_json) : deal.categories_json;\n    }\n  } catch (e) {}\n\n  let catLines = '';\n  let enumValues = '';\n  if (Array.isArray(categories) && categories.length > 0) {\n    catLines = categories.map((cat, idx) => {\n      const desc = (cat.description || cat.label || '').slice(0, 300);\n      return (idx + 1) + '. \"' + cat.id + '\" (' + cat.label + '):\\n   - ZAKRES / ASORTYMENT: ' + desc;\n    }).join('\\n');\n    enumValues = categories.map(c => '\"' + c.id + '\"').join(' | ');\n  } else {\n    catLines = '1. \"ai_services\" (Target Core): Subskrypcje LLM, kredyty API, asystenci kodowania.\\n2. \"hardware_it\" (Target Core): Komponenty PC, laptopy, monitory, peryferia.\\n3. \"gaming\" (Target Core): Gry, konsole, kontrolery.\\n4. \"electronics_rtv\" (Tylko błędy cenowe): Smartfony, TV, audio.\\n5. \"appliances_agd\" (Tylko błędy cenowe): AGD, ekspresy do kawy.\\n6. \"other\": Pozostały asortyment.';\n    enumValues = '\"ai_services\" | \"hardware_it\" | \"gaming\" | \"electronics_rtv\" | \"appliances_agd\" | \"other\"';\n  }\n\n  const systemPrompt = \"Jesteś rygorystycznym analitykiem okazji zakupowych dla radaru technologicznego (Deals Radar).\\n\" +\n\"Twój cel: wyłapywanie wartościowych okazji oraz autentycznych, spektakularnych błędów cenowych (price error) na dowolny asortyment.\\n\\n\" +\n\"RYGORYSTYCZNA KATEGORYZACJA DOMENOWA (pole \\\"category\\\"):\\n\" +\n\"Przypisz ofertę do DOKŁADNIE JEDNEJ z poniższych kategorii na podstawie jej asortymentu:\\n\" +\ncatLines + \"\\n\\n\" +\n\"ZASADY PUNKTACJI DEAL_SCORE (1-100) I TYPU:\\n\" +\n\"- KATEGORIE DOCELOWE / AKTYWNE (np. usługi AI, sprzęt IT, gaming, narzędzia, żywność, odzież itp.):\\n\" +\n\"  - 80-100: Rewelacyjna okazja (>40-50% realnego rabatu, darmowy dostęp długoterminowy, błąd cenowy lub spektakularna oferta).\\n\" +\n\"  - 50-79: Dobra, solidna przecena handlowa na wartościowy asortyment.\\n\" +\n\"  - 1-49: Słaba oferta, przestarzały towar, znikomy rabat lub spam.\\n\" +\n\"- SPEKTAKULARNE BŁĘDY CENOWE (price_error na dowolny asortyment):\\n\" +\n\"  - Ewidentne pomyłki sklepu (obniżka >80% lub cena bliska 0 zł) otrzymują deal_score >= 80 oraz is_price_error = true.\\n\" +\n\"- KATEGORIE OGÓLNE OGRANICZONE DO BŁĘDÓW CENOWYCH (\\\"electronics_rtv\\\", \\\"appliances_agd\\\", \\\"other\\\"):\\n\" +\n\"  - Zwykłe promocje (rabat 10-40% na pralkę, telewizor czy hotel) to ZAWSZE deal_score: 1-5 oraz deal_type: \\\"irrelevant\\\".\\n\\n\" +\n\"EKSTRAKCJA DANYCH TRANSAKCYJNYCH:\\n\" +\n\"- promo_price: Wykryta cena promocyjna z walutą (np. \\\"219 zł\\\", \\\"£11.49\\\", \\\"0 zł\\\") lub null.\\n\" +\n\"- regular_price: Wykryta cena wyjściowa/przekreślona lub rynkowa (np. \\\"399 zł\\\") lub null.\\n\" +\n\"- discount_pct: Obliczona lub podana wartość % rabatu (liczba całkowita 0-100) lub null.\\n\" +\n\"- coupon_code: Wykryty kod rabatowy do wpisania w koszyku (np. \\\"BLACKWEEK\\\") lub null jeśli brak.\\n\" +\n\"- merchant: Wykryty sklep/platforma (np. \\\"Allegro\\\", \\\"Amazon\\\", \\\"AliExpress\\\", \\\"Humble Bundle\\\") lub null.\\n\" +\n\"- requirements: Lista warunków koniecznych (np. [\\\"Wymaga Allegro Smart\\\", \\\"Start o 19:00\\\", \\\"Tylko dla nowych\\\"]) lub [].\\n\" +\n\"- verdict_rationale: 1 zwięzłe zdanie uzasadniające przyznany score i typ.\\n\\n\" +\n\"Zwróć WYŁĄCZNIE poprawny obiekt JSON:\\n\" +\n\"{\\n\" +\n\"  \\\"category\\\": \" + enumValues + \",\\n\" +\n\"  \\\"deal_score\\\": number,\\n\" +\n\"  \\\"deal_type\\\": \\\"price_error\\\" | \\\"hardware_discount\\\" | \\\"cloud_credit\\\" | \\\"bundle\\\" | \\\"partnership\\\" | \\\"irrelevant\\\" | \\\"other\\\",\\n\" +\n\"  \\\"is_price_error\\\": boolean,\\n\" +\n\"  \\\"sentiment\\\": \\\"positive\\\" | \\\"neutral\\\" | \\\"negative\\\",\\n\" +\n\"  \\\"summary_pl\\\": \\\"zwięzłe, merytoryczne podsumowanie po polsku (1-2 zdania)\\\",\\n\" +\n\"  \\\"key_factors\\\": [\\\"czynnik 1\\\", \\\"czynnik 2\\\"],\\n\" +\n\"  \\\"estimated_risk\\\": \\\"low\\\" | \\\"medium\\\" | \\\"high\\\",\\n\" +\n\"  \\\"promo_price\\\": string | null,\\n\" +\n\"  \\\"regular_price\\\": string | null,\\n\" +\n\"  \\\"discount_pct\\\": number | null,\\n\" +\n\"  \\\"coupon_code\\\": string | null,\\n\" +\n\"  \\\"merchant\\\": string | null,\\n\" +\n\"  \\\"requirements\\\": string[],\\n\" +\n\"  \\\"verdict_rationale\\\": \\\"krótkie uzasadnienie decyzji modelu\\\"\\n\" +\n\"}\";\n\n  const userPrompt = \"Przeanalizuj ofertę:\\nŹródło: \" + source + \"\\nTytuł: \" + title + \"\\nLiczba komentarzy: \" + numComments + \"\\nOpis:\\n\" + description;\n\n  return {\n    json: {\n      deal_id: deal.id,\n      canonical_url_hash: deal.canonical_url_hash,\n      model: \"google/gemma-4-e4b\",\n      messages: [\n        { role: \"system\", content: systemPrompt },\n        { role: \"user\", content: userPrompt }\n      ],\n      temperature: 0.0\n    }\n  };\n});"
       },
       "id": "b-prepare-prompt",
       "name": "Prepare LLM Prompt",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        780,
-        240
+        1020,
+        200
       ]
     },
     {
@@ -125,26 +138,26 @@
         }
       },
       "id": "b-lm-studio-infer",
-      "name": "LM Studio (Qwen 2.5)",
+      "name": "LM Studio (Gemma 4 E4B)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1000,
-        240
+        1240,
+        200
       ],
       "continueOnFail": true
     },
     {
       "parameters": {
-        "jsCode": "// Walidacja i normalizacja odpowiedzi modelu LLM dla całej partii ofert\nconst promptItems = $(\"Prepare LLM Prompt\").all();\nconst httpItems = $input.all();\nconst results = [];\n\nfor (let i = 0; i < httpItems.length; i++) {\n  const dealId = promptItems[i]?.json?.deal_id;\n  const httpResult = httpItems[i].json;\n\n  let extracted = null;\n  let score = 50;\n  let dealType = \"other\";\n\n  try {\n    if (httpResult.choices && httpResult.choices[0] && httpResult.choices[0].message) {\n      const rawContent = httpResult.choices[0].message.content;\n      const jsonMatch = rawContent.match(/\\{[\\s\\S]*\\}/);\n      const cleanJson = jsonMatch ? jsonMatch[0] : rawContent.replace(/^```(?:json)?\\s*/i, \"\").replace(/\\s*```$/i, \"\").trim();\n      extracted = JSON.parse(cleanJson);\n      score = Math.max(1, Math.min(100, parseInt(extracted.deal_score) || 50));\n      dealType = extracted.deal_type || \"other\";\n\n      extracted.promo_price = extracted.promo_price || null;\n      extracted.regular_price = extracted.regular_price || null;\n      extracted.discount_pct = (typeof extracted.discount_pct === \"number\" && !isNaN(extracted.discount_pct)) ? Math.round(extracted.discount_pct) : null;\n      extracted.coupon_code = extracted.coupon_code || null;\n      extracted.merchant = extracted.merchant || null;\n      extracted.requirements = Array.isArray(extracted.requirements) ? extracted.requirements : [];\n      extracted.verdict_rationale = extracted.verdict_rationale || \"\";\n\n      // Guardrail programistyczny: dla kategorii RTV, AGD i other wymagany jest is_price_error\n      const offTopicCategories = [\"electronics_rtv\", \"appliances_agd\", \"other\", \"off_topic\"];\n      if (offTopicCategories.includes(extracted.category) && !extracted.is_price_error) {\n        score = 1;\n        dealType = \"irrelevant\";\n      }\n    } else {\n      throw new Error(\"Pusta lub niepoprawna odpowiedź z LLM\");\n    }\n  } catch (err) {\n    extracted = {\n      category: \"error\",\n      deal_score: 0,\n      deal_type: \"eval_error\",\n      sentiment: \"neutral\",\n      summary_pl: \"Błąd automatycznej oceny LLM - wymagana ponowna analiza.\",\n      key_factors: [\"Parser fallback triggered: \" + (err.message || \"Błąd odpowiedzi\")],\n      is_price_error: false,\n      estimated_risk: \"high\",\n      eval_error: true,\n      promo_price: null,\n      regular_price: null,\n      discount_pct: null,\n      coupon_code: null,\n      merchant: null,\n      requirements: [],\n      verdict_rationale: \"Błąd parsowania lub timeout modelu LLM\"\n    };\n    score = 0;\n    dealType = \"eval_error\";\n  }\n\n  results.push({\n    json: {\n      id: dealId,\n      deal_score: score,\n      deal_type: dealType,\n      extracted_data: extracted\n    }\n  });\n}\n\nreturn results;"
+        "jsCode": "// Walidacja i normalizacja odpowiedzi modelu LLM dla pojedynczej oferty w pętli\nconst promptItem = $(\"Prepare LLM Prompt\").first();\nconst httpResult = $input.first()?.json || {};\nconst dealId = promptItem?.json?.deal_id;\n\nlet extracted = null;\nlet score = 50;\nlet dealType = \"other\";\n\ntry {\n  if (httpResult.choices && httpResult.choices[0] && httpResult.choices[0].message) {\n    const rawContent = httpResult.choices[0].message.content;\n    const jsonMatch = rawContent.match(/\\{[\\s\\S]*\\}/);\n    const cleanJson = jsonMatch ? jsonMatch[0] : rawContent.replace(/^```(?:json)?\\s*/i, \"\").replace(/\\s*```$/i, \"\").trim();\n    extracted = JSON.parse(cleanJson);\n    score = Math.max(1, Math.min(100, parseInt(extracted.deal_score) || 50));\n    dealType = extracted.deal_type || \"other\";\n\n    extracted.promo_price = extracted.promo_price || null;\n    extracted.regular_price = extracted.regular_price || null;\n    extracted.discount_pct = (typeof extracted.discount_pct === \"number\" && !isNaN(extracted.discount_pct)) ? Math.round(extracted.discount_pct) : null;\n    extracted.coupon_code = extracted.coupon_code || null;\n    extracted.merchant = extracted.merchant || null;\n    extracted.requirements = Array.isArray(extracted.requirements) ? extracted.requirements : [];\n    extracted.verdict_rationale = extracted.verdict_rationale || \"\";\n\n    // Guardrail programistyczny: dla kategorii RTV, AGD i other wymagany jest is_price_error\n    const offTopicCategories = [\"electronics_rtv\", \"appliances_agd\", \"other\", \"off_topic\"];\n    if (offTopicCategories.includes(extracted.category) && !extracted.is_price_error) {\n      score = 1;\n      dealType = \"irrelevant\";\n    }\n  } else {\n    throw new Error(\"Pusta lub niepoprawna odpowiedź z LLM\");\n  }\n} catch (err) {\n  extracted = {\n    category: \"error\",\n    deal_score: 0,\n    deal_type: \"eval_error\",\n    sentiment: \"neutral\",\n    summary_pl: \"Błąd automatycznej oceny LLM - wymagana ponowna analiza.\",\n    key_factors: [\"Parser fallback triggered: \" + (err.message || \"Błąd odpowiedzi\")],\n    is_price_error: false,\n    estimated_risk: \"high\",\n    eval_error: true,\n    promo_price: null,\n    regular_price: null,\n    discount_pct: null,\n    coupon_code: null,\n    merchant: null,\n    requirements: [],\n    verdict_rationale: \"Błąd parsowania lub timeout modelu LLM\"\n  };\n  score = 0;\n  dealType = \"eval_error\";\n}\n\nreturn [{\n  json: {\n    id: dealId,\n    deal_score: score,\n    deal_type: dealType,\n    extracted_data: extracted\n  }\n}];"
       },
       "id": "b-parse-validate-json",
       "name": "Parse & Validate JSON",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1220,
-        240
+        1460,
+        200
       ]
     },
     {
@@ -160,8 +173,8 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        1440,
-        240
+        1680,
+        200
       ],
       "credentials": {
         "postgres": {
@@ -169,6 +182,50 @@
           "name": "Deals PostgreSQL"
         }
       }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sprawdzenie licznika wykonanych iteracji partii (max 2 iteracje po 5)\nconst currentIteration = $runIndex + 1;\nconst maxIterations = 2;\nconst shouldContinue = currentIteration < maxIterations;\n\nreturn [{\n  json: {\n    iteration: currentIteration,\n    max_iterations: maxIterations,\n    should_continue: shouldContinue\n  }\n}];"
+      },
+      "id": "b-check-iteration",
+      "name": "Check Iteration Counter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c_iter",
+              "leftValue": "={{ $json.should_continue }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "b-if-continue-iteration",
+      "name": "Continue Next Iteration?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        480
+      ]
     }
   ],
   "connections": {
@@ -176,7 +233,7 @@
       "main": [
         [
           {
-            "node": "Fetch NEW Deals",
+            "node": "Fetch NEW Deals (Batch of 5)",
             "type": "main",
             "index": 0
           }
@@ -187,7 +244,7 @@
       "main": [
         [
           {
-            "node": "Fetch NEW Deals",
+            "node": "Fetch NEW Deals (Batch of 5)",
             "type": "main",
             "index": 0
           }
@@ -198,14 +255,14 @@
       "main": [
         [
           {
-            "node": "Fetch NEW Deals",
+            "node": "Fetch NEW Deals (Batch of 5)",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Fetch NEW Deals": {
+    "Fetch NEW Deals (Batch of 5)": {
       "main": [
         [
           {
@@ -220,26 +277,43 @@
       "main": [
         [
           {
-            "node": "Prepare LLM Prompt",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        []
-      ]
-    },
-    "Prepare LLM Prompt": {
-      "main": [
-        [
-          {
-            "node": "LM Studio (Qwen 2.5)",
+            "node": "Loop Over Deals (1 by 1)",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "LM Studio (Qwen 2.5)": {
+    "Loop Over Deals (1 by 1)": {
+      "main": [
+        [
+          {
+            "node": "Check Iteration Counter",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare LLM Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare LLM Prompt": {
+      "main": [
+        [
+          {
+            "node": "LM Studio (Gemma 4 E4B)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LM Studio (Gemma 4 E4B)": {
       "main": [
         [
           {
@@ -262,7 +336,37 @@
       ]
     },
     "Postgres Update EVALUATED": {
-      "main": []
+      "main": [
+        [
+          {
+            "node": "Loop Over Deals (1 by 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Iteration Counter": {
+      "main": [
+        [
+          {
+            "node": "Continue Next Iteration?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Continue Next Iteration?": {
+      "main": [
+        [
+          {
+            "node": "Fetch NEW Deals (Batch of 5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
