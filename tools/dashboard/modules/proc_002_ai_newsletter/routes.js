@@ -1034,7 +1034,7 @@ module.exports = function registerRoutes(router, context) {
             timestamp: new Date().toISOString() 
           })
         });
-        n8nResponse = await fetchRes.json();
+        n8nResponse = await fetchRes.json().catch(() => null);
       } catch (e) {
         console.warn('[NEWSLETTER API] Webhook n8n niedostępny:', e.message);
       }
@@ -1046,6 +1046,38 @@ module.exports = function registerRoutes(router, context) {
         message: isTest 
           ? 'Zlecono wysyłkę testową na Twój adres e-mail.' 
           : 'Zlecono wysyłkę produkcyjną wydania do wszystkich subskrybentów.',
+        n8n_result: n8nResponse
+      }));
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: err.message }));
+    }
+  });
+
+  // 11b. AKCJA: ZBIERANIE ARTYKUŁÓW (INGEST)
+  mapRoute('POST', '/actions/ingest', async (req, res) => {
+    try {
+      const webhookUrl = `${n8nBaseUrl}/webhook/newsletter-collect`;
+      let n8nResponse = null;
+
+      try {
+        const fetchRes = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ 
+            triggered_by: 'dashboard_manual', 
+            timestamp: new Date().toISOString() 
+          })
+        });
+        n8nResponse = await fetchRes.json().catch(() => null);
+      } catch (e) {
+        console.warn('[NEWSLETTER API] Webhook n8n ingest niedostępny:', e.message);
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({
+        success: true,
+        message: 'Zlecono uruchomienie zbierania dziennego w n8n.',
         n8n_result: n8nResponse
       }));
     } catch (err) {

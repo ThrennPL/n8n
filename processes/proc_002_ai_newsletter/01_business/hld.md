@@ -69,7 +69,7 @@ Wdrożenie zautomatyzowanego, dwuetapowego potoku agregacji, preselekcji i synte
 - Wstępna filtracja i eliminacja duplikatów linków.
 - Zautomatyzowana ocena merytoryczna w skali 1-10 pod kątem zgodności z zainteresowaniami technicznymi.
 - Utrwalanie zebranych materiałów i historii wydań w centralnej relacyjnej bazie danych.
-- Zapewnienie panelu operatorskiego do przeglądu zebranych newsów, kuracji indywidualnej oraz masowej (Bulk Actions: Approve/Reject All), pełnego stronicowania (Pagination) oraz podglądu wygenerowanego e-maila.
+- Zapewnienie panelu operatorskiego do przeglądu zebranych newsów, kuracji indywidualnej oraz masowej (Bulk Actions: Approve/Reject All), pełnego stronicowania (Pagination), wizualizacji uzasadnienia oceny AI (Qwen Reasoning), podglądu treści artykułu oraz wygenerowanego e-maila.
 - Cotygodniowa synteza wyselekcjonowanych 20 newsów z podziałem na sekcje merytoryczne i podsumowanie tygodnia.
 - Bezpieczna wysyłka e-mail do listy dystrybucyjnej.
 

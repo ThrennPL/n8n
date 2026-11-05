@@ -2,6 +2,23 @@
 
 Wszystkie istotne zmiany w tym procesie są dokumentowane w tym pliku zgodnie ze standardem [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.11.0] - 2026-11-05
+
+### Added
+- **Wizualizacja Oceny Merytorycznej AI, Treści i Narzędzi w Kartach Artykułów (BL-10):**
+  - Wyświetlanie dedykowanego bloku oceny AI (`🤖 Ocena merytoryczna AI (Qwen 2.5)`) bazującego na polu `art.ai_reasoning` z kolorystycznym wyróżnieniem (zielony dla $\ge 8$, bursztynowy dla $\ge 6$).
+  - Wizualizacja wyczyszczonej zajawki treści artykułu (`cleanSummary(art.content || art.summary)`) wraz z estymowanym czasem czytania (`getReadingTime`) i liczbą słów (`getWordCount`).
+  - Interaktywny przełącznik rozwijania/zwijania pełnego tekstu artykułu bezpośrednio na karcie (`toggleExpandArticle`).
+  - Narzędzia pomocnicze w stopce każdej karty: szybkie kopiowanie odnośnika do schowka (`copyArticleLink`) z powiadomieniem toast oraz bezpośredni odnośnik do strony źródłowej.
+  - Wyświetlanie precyzyjnej daty i godziny publikacji (`formatDateTime`).
+- **Uodpornienie Potoku Zbierania w n8n (Workflow A):**
+  - Rozwiązanie problemu zakleszczania pętli (`SplitInBatches`) przy pustych feedach (dodano węzeł `If Has Articles` i znacznik `_skip: true`).
+  - Bezpieczna serializacja `JSON.stringify(...)` w wywołaniu LM Studio oraz obsługa znaczników kodu markdown w odpowiedzi Qwena.
+  - Dodanie węzła `Webhook Collect` (`/webhook/newsletter-collect`) oraz endpointu REST `POST /api/proc_002_ai_newsletter/actions/ingest` w Dashboard Hubie.
+  - Rozszerzenie testów o `TEST 9` w `04_development/test_pipeline.ps1`.
+
+---
+
 ## [1.10.0] - 2026-11-04
 
 ### Added

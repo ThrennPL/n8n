@@ -59,6 +59,17 @@ Rejestr inicjatyw optymalizacyjnych i nowych funkcjonalności dla procesu **AI N
   - Przeniesienie filtracji z pamięci przeglądarki na poziom zapytań SQL w PostgreSQL.
   - Nowa decyzja architektoniczna `02_architecture/adr-12-stronicowanie-i-filtracja-serwerowa-artykulow.md`, specyfikacja kroku `B.1 List Articles API` (`AC23` -> `T-B1b`) oraz test weryfikacyjny `TEST 8` w `04_development/test_pipeline.ps1`.
 
+### BL-10: Wizualizacja Oceny Merytorycznej AI, Treści i Narzędzi w Kartach Artykułów
+- **Status:** UKOŃCZONE (v1.11.0)
+- **Wdrożone elementy:**
+  - Wyeliminowanie błędu mapowania nazw właściwości w Alpine.js (`art.summary` -> `art.content`, `art.relevance_reason` -> `art.ai_reasoning`), przez który oceny i fragmenty artykułów były dotąd ukryte.
+  - Wyróżniony blok uzasadnienia merytorycznego AI (`🤖 Ocena merytoryczna AI (Qwen 2.5)`) z dynamicznym dopasowaniem koloru ramki do oceny (zielony dla not $\ge 8$, bursztynowy dla $\ge 6$).
+  - Wyświetlanie oczyszczonej ze znaczników HTML zajawki artykułu wraz z metrykami: szacowany czas czytania (`getReadingTime`) i liczba słów (`getWordCount`).
+  - Przełącznik rozwijania pełnej treści artykułu bez opuszczania dashboardu (`toggleExpandArticle`).
+  - Szybkie akcje pomocnicze w stopce: kopiowanie odnośnika do schowka z powiadomieniem toast oraz bezpośredni odnośnik do artykułu źródłowego.
+  - Precyzyjne znaczniki czasu publikacji wraz z godziną (`formatDateTime`).
+  - Uodpornienie n8n Workflow A przed zakleszczaniem pętli i obsługa `POST /actions/ingest`.
+
 ### BL-06: Walidator Dostępności Feedów RSS (Healthcheck)
 - **Status:** UKOŃCZONE (v1.7.0)
 - **Wdrożone elementy:**

@@ -4,9 +4,9 @@ process_id: "proc_002_ai_newsletter"
 type: "STEP_SPEC"
 phase: "03_system"
 title: "Specyfikacja Kroków Potoku: Newsletter Technologiczny AI"
-version: "1.10.0"
+version: "1.11.0"
 created_at: "2026-11-04"
-updated_at: "2026-11-04"
+updated_at: "2026-11-05"
 author: "system-analyst"
 traceability:
   implements_requirements: ["R-01", "R-02", "R-03", "R-04", "R-05", "R-06", "R-07", "R-08"]
@@ -151,9 +151,9 @@ flowchart TD
 | **Wejście IN** | Zapytanie HTTP `GET /api/proc_002_ai_newsletter/articles?page=1&limit=50&status=...&min_score=...&feed=...&category=...&search=...&date_preset=...`. |
 | **Wyjście OUT** | Obiekt JSON: `{ "items": [...], "total": N, "page": P, "limit": L, "total_pages": TP }` posortowany malejąco wg oceny i daty. |
 | **Wyjątki EX** | Błąd bazy danych -> status HTTP 500 z komunikatem błędu. |
-| **Kryteria AC** | **AC6**: API zwraca artykuły z możliwością filtrowania po statusie i kategorii.<br>**AC23**: API obsługuje stronicowanie po stronie bazy danych (`page`, `limit`, `offset`) zwracając łączną liczbę pasujących rekordów (`total`) oraz liczbę stron (`total_pages`), zapewniając dostęp do 100% bazy artykułów. |
+| **Kryteria AC** | **AC6**: API zwraca artykuły z możliwością filtrowania po statusie i kategorii.<br>**AC23**: API obsługuje stronicowanie po stronie bazy danych (`page`, `limit`, `offset`) zwracając łączną liczbę pasujących rekordów (`total`) oraz liczbę stron (`total_pages`), zapewniając dostęp do 100% bazy artykułów.<br>**AC24**: Interfejs kuracji prezentuje na karcie każdego artykułu pełne uzasadnienie oceny AI (`ai_reasoning`), estymowany czas czytania i liczbę słów, rozwijaną zajawkę treści (`content`) oraz narzędzia pomocnicze (kopiowanie linku, przejście do źródła). |
 | **Decyzje DEC** | `(D:PROC-002-ADR-12)` Stronicowanie serwerowe z metadanymi paginacji. |
-| **Testy T** | `T-B1`: Test pobrania listy artykułów przez endpoint HTTP. -> AC6<br>`T-B1b`: Test paginacji serwerowej i weryfikacja metadanych total oraz total_pages. -> AC23 |
+| **Testy T** | `T-B1`: Test pobrania listy artykułów przez endpoint HTTP. -> AC6<br>`T-B1b`: Test paginacji serwerowej i weryfikacja metadanych total oraz total_pages. -> AC23<br>`T-B1c`: Weryfikacja obecności pola ai_reasoning i content w zwracanych obiektach artykułów. -> AC24 |
 
 ---
 

@@ -153,6 +153,24 @@ try {
     $testFailures++
 }
 
+# TEST 9: Weryfikacja Metadanych Kart Artykułów (BL-10: T-B1c)
+Write-Host "`n>>> [TEST 9] Weryfikacja Metadanych Kart Artykułów (BL-10: T-B1c)..." -ForegroundColor Yellow
+try {
+    $cardsRes = Invoke-RestMethod -Uri "http://localhost:8080/api/proc_002_ai_newsletter/articles?status=APPROVED&limit=10&page=1" -Method GET
+    $reasonCount = ($cardsRes.items | Where-Object { $_.ai_reasoning -and $_.ai_reasoning.Trim().Length -gt 0 }).Count
+    $contentCount = ($cardsRes.items | Where-Object { $_.content -and $_.content.Trim().Length -gt 0 }).Count
+
+    if ($cardsRes.items.Count -gt 0 -and $reasonCount -ge 1 -and $contentCount -ge 1) {
+        Write-Host " - Metadane kart poprawne (artykuły z ai_reasoning: $reasonCount, z content: $contentCount) [PASS]" -ForegroundColor Green
+    } else {
+        Write-Host " - Brak pól ai_reasoning lub content w pobranych artykułach [FAIL]" -ForegroundColor Red
+        $testFailures++
+    }
+} catch {
+    Write-Host " - Błąd weryfikacji metadanych kart: $_ [FAIL]" -ForegroundColor Red
+    $testFailures++
+}
+
 # PODSUMOWANIE
 Write-Host ""
 if ($testFailures -eq 0) {
