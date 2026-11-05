@@ -17,8 +17,8 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="/css/shared-styles.css">
-  <script src="/js/shared-kit.js"></script>
+  <link rel="stylesheet" href="/css/shared-styles.css?v=2.0.1">
+  <script src="/js/shared-kit.js?v=2.0.1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col font-sans selection:bg-blue-600 selection:text-white" x-data="dealsApp" x-init="init()">
@@ -1819,10 +1819,40 @@
           }
         },
 
+        // Bezpieczne kopiowanie do schowka (z pełnym fallbackiem LAN/HTTP)
+        async safeCopyToClipboard(text) {
+          if (!text) return false;
+          if (typeof SharedKit !== 'undefined' && typeof SharedKit.copyToClipboard === 'function') {
+            return await SharedKit.copyToClipboard(text);
+          }
+          if (navigator.clipboard && window.isSecureContext) {
+            try {
+              await navigator.clipboard.writeText(text);
+              return true;
+            } catch (e) {}
+          }
+          try {
+            const textArea = document.createElement('textarea');
+            textArea.value = text;
+            textArea.style.position = 'fixed';
+            textArea.style.left = '-999999px';
+            textArea.style.top = '-999999px';
+            textArea.style.opacity = '0';
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            const successful = document.execCommand('copy');
+            textArea.remove();
+            return successful;
+          } catch (e) {
+            return false;
+          }
+        },
+
         // Kopiowanie kodu rabatowego
         async copyCoupon(code) {
           if (!code) return;
-          const ok = await SharedKit.copyToClipboard(code);
+          const ok = await this.safeCopyToClipboard(code);
           if (ok) {
             SharedKit.showToast(`Skopiowano kupon: ${code}`, 'success', 2000);
           } else {
@@ -1915,7 +1945,7 @@
             const res = await fetch(`/api/proc_001_deals_radar/deals/${deal.id}/telegram-preview`);
             const data = await res.json();
             if (res.ok && data.message) {
-              const ok = await SharedKit.copyToClipboard(data.message);
+              const ok = await this.safeCopyToClipboard(data.message);
               if (ok) {
                 SharedKit.showToast('📋 Skopiowano formatkę alertu Telegram do schowka!', 'success');
               } else {
@@ -2200,7 +2230,7 @@
 
         async copyRawJson() {
           const jsonStr = JSON.stringify(this.activeExt || {}, null, 2);
-          const ok = await SharedKit.copyToClipboard(jsonStr);
+          const ok = await this.safeCopyToClipboard(jsonStr);
           if (ok) {
             SharedKit.showToast('Skopiowano JSON do schowka!', 'success');
           } else {

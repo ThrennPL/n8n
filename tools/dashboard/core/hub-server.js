@@ -147,7 +147,10 @@ function serveStaticFile(res, filePath) {
 
   try {
     const content = fs.readFileSync(filePath);
-    res.writeHead(200, { 'Content-Type': contentTypeMap[ext] || 'text/plain' });
+    res.writeHead(200, { 
+      'Content-Type': contentTypeMap[ext] || 'text/plain',
+      'Cache-Control': 'no-cache, no-store, must-revalidate'
+    });
     res.end(content);
   } catch (err) {
     res.writeHead(500, { 'Content-Type': 'application/json' });

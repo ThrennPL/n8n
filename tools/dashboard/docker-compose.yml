@@ -9,7 +9,10 @@ services:
     restart: unless-stopped
     ports:
       - "${PORT:-8080}:8080"
+    env_file:
+      - ../../.env
     volumes:
+      - ./core:/app/core
       - ./modules:/app/modules
     environment:
       - PORT=8080

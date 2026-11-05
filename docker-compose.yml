@@ -10,6 +10,7 @@ services:
     ports:
       - "${PORT:-8080}:8080"
     volumes:
+      - ./tools/dashboard/core:/app/core
       - ./tools/dashboard/modules:/app/modules
     environment:
       - PORT=8080
