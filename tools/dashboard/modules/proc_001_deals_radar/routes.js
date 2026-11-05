@@ -165,7 +165,7 @@ async function evaluateDealWithLLM(deal, pool, lmStudioUrl) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'qwen.qwen2.5-14b-instruct',
+      model: process.env.LM_STUDIO_MODEL || 'google/gemma-4-e4b',
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt }
