@@ -36,7 +36,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "trigger-evaluator",
-        "responseMode": "onReceived",
+        "responseMode": "lastNode",
         "options": {}
       },
       "id": "b-webhook-trigger",
@@ -51,11 +51,11 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id, canonical_url_hash, source, title, url, raw_payload, (SELECT value FROM system_settings WHERE key = 'CATEGORIES_CONFIG') as categories_json FROM deals WHERE status = 'NEW' ORDER BY created_at DESC LIMIT 5;",
+        "query": "SELECT id, canonical_url_hash, source, title, url, raw_payload, (SELECT value FROM system_settings WHERE key = 'CATEGORIES_CONFIG') as categories_json FROM deals WHERE status = 'NEW' ORDER BY created_at DESC LIMIT 25;",
         "options": {}
       },
       "id": "b-postgres-fetch-new",
-      "name": "Fetch NEW Deals (Batch of 5)",
+      "name": "Fetch NEW Deals (Limit 25)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
@@ -102,6 +102,7 @@
     },
     {
       "parameters": {
+        "batchSize": 1,
         "options": {}
       },
       "id": "b-loop-deals",
@@ -185,46 +186,15 @@
     },
     {
       "parameters": {
-        "jsCode": "// Sprawdzenie licznika wykonanych iteracji partii (max 2 iteracje po 5)\nconst currentIteration = $runIndex + 1;\nconst maxIterations = 2;\nconst shouldContinue = currentIteration < maxIterations;\n\nreturn [{\n  json: {\n    iteration: currentIteration,\n    max_iterations: maxIterations,\n    should_continue: shouldContinue\n  }\n}];"
+        "jsCode": "// Podsumowanie zakończenia przetwarzania całej partii ofert\nconst allDone = $input.all();\nreturn [{\n  json: {\n    success: true,\n    processed_count: allDone.length,\n    message: `Pomyślnie oceniono partię ${allDone.length} ofert w pętli sekwencyjnej.`,\n    completed_at: new Date().toISOString()\n  }\n}];"
       },
-      "id": "b-check-iteration",
-      "name": "Check Iteration Counter",
+      "id": "b-format-summary",
+      "name": "Format Batch Summary",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         1020,
-        480
-      ]
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict"
-          },
-          "conditions": [
-            {
-              "id": "c_iter",
-              "leftValue": "={{ $json.should_continue }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "equals"
-              }
-            }
-          ],
-          "combinator": "and"
-        }
-      },
-      "id": "b-if-continue-iteration",
-      "name": "Continue Next Iteration?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [
-        1240,
-        480
+        440
       ]
     }
   ],
@@ -233,7 +203,7 @@
       "main": [
         [
           {
-            "node": "Fetch NEW Deals (Batch of 5)",
+            "node": "Fetch NEW Deals (Limit 25)",
             "type": "main",
             "index": 0
           }
@@ -244,7 +214,7 @@
       "main": [
         [
           {
-            "node": "Fetch NEW Deals (Batch of 5)",
+            "node": "Fetch NEW Deals (Limit 25)",
             "type": "main",
             "index": 0
           }
@@ -255,14 +225,14 @@
       "main": [
         [
           {
-            "node": "Fetch NEW Deals (Batch of 5)",
+            "node": "Fetch NEW Deals (Limit 25)",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Fetch NEW Deals (Batch of 5)": {
+    "Fetch NEW Deals (Limit 25)": {
       "main": [
         [
           {
@@ -281,6 +251,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Format Batch Summary",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -288,7 +265,7 @@
       "main": [
         [
           {
-            "node": "Check Iteration Counter",
+            "node": "Format Batch Summary",
             "type": "main",
             "index": 0
           }
@@ -340,28 +317,6 @@
         [
           {
             "node": "Loop Over Deals (1 by 1)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Check Iteration Counter": {
-      "main": [
-        [
-          {
-            "node": "Continue Next Iteration?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Continue Next Iteration?": {
-      "main": [
-        [
-          {
-            "node": "Fetch NEW Deals (Batch of 5)",
             "type": "main",
             "index": 0
           }
