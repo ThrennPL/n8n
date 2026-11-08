@@ -3,14 +3,22 @@ id: "PROC-001-STEPS"
 process_id: "proc_001_deals_radar"
 type: "STEP_SPEC"
 phase: "03_system"
-title: "Specyfikacja Kroków Workflow n8n: Deals Radar"
-version: "1.0.0"
+title: "Specyfikacja Kroków Workflow n8n: Deals Radar v1.4"
+version: "1.4.0"
 created_at: "2026-11-02"
-updated_at: "2026-11-02"
+updated_at: "2026-11-08"
 author: "system-analyst"
 traceability:
-  implements_requirements: ["R-01", "R-02", "R-03", "R-04", "R-05", "R-06", "R-07", "R-08", "R-09", "R-10", "R-11"]
-  upstream_documents: ["PROC-001-HLD", "PROC-001-ADR-01", "PROC-001-ADR-02", "PROC-001-ADR-03", "PROC-001-ADR-04", "PROC-001-ADR-05"]
+  implements_requirements: ["R-01", "R-02", "R-03", "R-04", "R-05", "R-06", "R-07", "R-08", "R-09", "R-10", "R-11", "R-12", "R-13", "R-14", "R-15", "R-16"]
+  upstream_documents: [
+    "PROC-001-HLD",
+    "PROC-001-ADR-01",
+    "PROC-001-ADR-02",
+    "PROC-001-ADR-03",
+    "PROC-001-ADR-04",
+    "PROC-001-ADR-05",
+    "PROC-001-ADR-06"
+  ]
   downstream_documents: ["PROC-001-PROMPT-01"]
 audit_summary:
   open_questions_count: 0
@@ -18,7 +26,7 @@ audit_summary:
 risks: []
 ---
 
-# Specyfikacja Kroków Workflow n8n: Deals Radar
+# Specyfikacja Kroków Workflow n8n: Deals Radar (v1.4)
 
 ---
 
@@ -26,29 +34,41 @@ risks: []
 
 ```mermaid
 flowchart TD
-    subgraph PasA["Mikro-proces A: Ingestia & Deduplikacja"]
-        A_Trig([Cron Trigger: co 5 min]) --> A1["A.1 Pobranie Feedów RSS i Reddit"]
-        A1 --> A2["A.2 Normalizacja Linków i Wyliczenie SHA-256"]
-        A2 --> A3["A.3 Zapis do PostgreSQL: INSERT ON CONFLICT"]
+    subgraph PasA["Workflow A: Ingestia, Dwutorowe Interwały & Pre-Filter"]
+        A_Fast([⏱️ Cron Szybki: co 15 min]) --> A1_Fast["Pobranie Feedów Szybkich: Pepper (Elektronika, Komputery, Oprogramowanie, Gry), MyDealz, Reddit PC, Łowcy Gier"]
+        A_Slow([⏱️ Cron Spokojny: co 60 min]) --> A1_Slow["Pobranie Feedów Spokojnych: Reddit Homelab, Product Hunt, Hacker News"]
+        A1_Fast --> A2["A.2 Normalizacja Linków, Heurystyczny Pre-Filter Wykluczeń i SHA-256"]
+        A1_Slow --> A2
+        A2 -->|Szum wykluczony| A_Noise[("PostgreSQL: status IGNORED (0 ms GPU)")]
+        A2 -->|Kandydat do oceny| A3["A.3 Zapis do PostgreSQL: status NEW (ON CONFLICT DO NOTHING)"]
         A3 --> A_End([Koniec Ingestii])
     end
 
-    subgraph PasB["Mikro-proces B: Ocena & Ekstrakcja LLM (Queue Drain Loop)"]
-        B_Trig([Schedule / Webhook Trigger]) --> B1["B.1 Pobranie Nowych Rekordów i Hydratacja Komentarzy"]
-        B1 -->|Są rekordy NEW| B2["B.2 Inferencja LM Studio: Qwen 2.5 (Scoring i JSON)"]
+    subgraph PasB["Workflow B: Ocena & Ekstrakcja LLM (Single-Session LM Studio)"]
+        B_Trig([Schedule / Drainer / Webhook]) --> B1["B.1 Pobranie Partii LIMIT 25 (Status: NEW)"]
+        B1 -->|Są rekordy NEW| B2["B.2 Sekwencyjna Inferencja Gemma 4 E4B (1 sesja, 1-by-1)"]
         B2 --> B3["B.3 Aktualizacja Rekordu w PostgreSQL (Status EVALUATED)"]
-        B3 -.->|Pętla do wyczerpania puli| B1
-        B1 -->|Brak rekordów NEW| B_End([Koniec Oceny: Pula Pusta])
+        B3 -.->|Następny w partii 25| B2
+        B3 --> B_End([Koniec Partii: Zwrócenie Podsumowania])
     end
 
-    subgraph PasC["Mikro-proces C: Router Powiadomień"]
-        C_Trig([Trigger po ocenie]) --> C1["C.1 Kwalifikacja Oferty wg deal_score i deal_type"]
-        C1 -->|Score >= 80 LUB price_error| C2["C.2 Wysłanie Alertu Push Telegram"]
-        C1 -->|Score 50-79| C3["C.3 Rejestracja w Bazie / Digest"]
-        C1 -->|Score < 50| C4["C.4 Oznaczenie Rekordu jako IGNORED w PostgreSQL"]
-        C2 --> C5["C.5 Oznaczenie Rekordu jako NOTIFIED w PostgreSQL"]
-        C3 --> C5
-        C5 --> C_End([Koniec Routingu])
+    subgraph PasC["Workflow C: Dynamiczny Router Powiadomień"]
+        C_Trig([Webhook / Drainer]) --> C1["C.1 Kwalifikacja Oferty wg CATEGORIES_CONFIG z bazy"]
+        C1 -->|Score >= próg LUB price_error| C2["C.2 Wysłanie Alertu Push Telegram"]
+        C1 -->|Poniżej progu LUB wyłączone| C3["C.3 Rejestracja w Bazie (Status: NOTIFIED)"]
+        C2 --> C4["C.4 Aktualizacja telegram_sent = true"]
+        C3 --> C_End([Koniec Routingu])
+        C4 --> C_End
+    end
+
+    subgraph PasD["Workflow D: Queue Drainer"]
+        D_Trig([⏱️ Cron: co 30 min]) --> D1["D.1 Kontrolowana pętla wywołująca Workflow B (Timeout: 600s)"]
+        D1 -->|Po rozładowaniu NEW| D2["D.2 Wywołanie Workflow C (Router)"]
+    end
+
+    subgraph PasE["Workflow E: Cleanup & Retention"]
+        E_Trig([⏱️ Cron: codziennie 03:00]) --> E1["E.1 Usunięcie IGNORED / Score < 50 starszych niż 7 dni"]
+        E1 --> E2["E.2 Usunięcie NOTIFIED starszych niż 30 dni"]
     end
 
     A3 -.->|Nowe rekordy 'NEW'| B1
@@ -57,39 +77,39 @@ flowchart TD
 
 ---
 
-## 2. Specyfikacja Kroków Pasa A: Ingestia i Deduplikacja
+## 2. Specyfikacja Kroków Pasa A: Ingestia, Dwutorowe Interwały i Pre-Filter
 
-### A.1 Pobranie Feedów RSS i Reddit JSON
+### A.1 Pobranie Feedów RSS i JSON (Dwutorowo)
 
 | Pole | Treść i Wymagania |
 |---|---|
-| **Use case** | Jako system chcę pobrać najnowsze wpisy z Pepper.pl RSS i Reddit JSON, aby pozyskać potencjalne okazje AI (`implements: R-04, R-05, R-11`). |
-| **Wymagania** | **R1** `(P:raw/brief.md#quote="Pepper.pl (wyszukiwania sparametryzowane pod słowa kluczowe: AI, ChatGPT, Gemini, Copilot, Perplexity), MyDealz.de, HotUKDeals.")` Pobranie feedu RSS z parametrem słów kluczowych.<br>**R2** `(P:raw/brief.md#quote="Wybrane subreddity (np. r/ChatGPT, r/GoogleGeminiAI, r/LocalLLaMA) przez feed JSON/RSS lub API Reddita.")` Pobranie feedu JSON z Reddita.<br>**R3** `(D:raw/wywiad-01.md#quote="3: Zaczynamy od źródeł bezpłatnych")` W fazie 1 używamy wyłącznie bezpłatnych publicznych endpointów. |
+| **Use case** | Jako system chcę pobrać najnowsze wpisy z 10 wyspecjalizowanych kanałów RSS/JSON z podziałem na tor szybki (15m) i spokojny (60m) (`implements: R-04, R-05, R-11, R-12, R-15`). |
+| **Wymagania** | **R1** `(P:raw/wywiad-05.md#quote="OK, to akceptuję zmiany w workflow. a co z dashbordem? Czy tam warto coś zmianić i czy ewentualne zmiany na dashbordzie mogą mieć skutem w workflow?")` Pobieranie ofert wyłącznie z aktywnych źródeł zdefiniowanych w `FEEDS_CONFIG`.<br>**R2** `(D:DEC-002)` Wyzwalanie w dwóch torach: Tor Szybki (15 min) i Tor Spokojny (60 min) w celu ochrony przed banem IP.<br>**R3** `(P:raw/wywiad-05.md#quote="Przydały by się jeszcze promki na gry")` Obsługa dedykowanych kanałów gamingowych (Łowcy Gier, Pepper Gry). |
 | **Idempotentność** | **IDP1** `(D:DEC-002)` Krok wyłącznie odczytuje źródła zewnętrzne (brak modyfikacji stanu). |
-| **Wejście** | **IN1** `(D:DEC-002)` Wyzwolenie harmonogramem cron (co 5 minut dla Peppera, co 10 minut dla Reddita). |
-| **Wyjście** | **OUT1** `(D:DEC-002)` Tablica surowych obiektów z polami `title`, `link`, `description`, `pubDate`. |
-| **Obsługa błędów (Wyjątki)** | **EX1** `(P:raw/brief.md#quote="Weryfikacja techniczna i merytoryczna znalezisk (odsiewanie fake newsów, referral spamów, ofert wygasłych).")` W przypadku timeoutu lub błędu 5xx źródła zewnętrznego, krok ponawia próbę 2 razy (co 3s), po czym loguje ostrzeżenie i kończy bieg bez blokowania pozostałych źródeł. |
-| **Kryteria akceptacji** | **AC1** Surowe rekordy z obu źródeł są pobierane i formatowane do jednolitej tablicy JSON w czasie $\le$ 5s. |
+| **Wejście** | **IN1** `(D:DEC-002)` Wyzwolenie harmonogramem cron (15m lub 60m). |
+| **Wyjście** | **OUT1** `(D:DEC-002)` Tablica surowych obiektów z polami `title`, `link`, `description`, `pubDate`, `source`. |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W przypadku błędu sieciowego źródła (5xx / timeout), węzeł kontynuuje działanie dla pozostałych feedów (`continueOnFail: true`). |
+| **Kryteria akceptacji** | **AC1** Surowe rekordy z aktywnych źródeł są pobierane i formatowane do jednolitej tablicy JSON w czasie $\le$ 15s. |
 | **Decyzje (DEC)** | Brak otwartych decyzji. |
-| **Testy (T)** | **T1** (→ AC1) Uruchomienie skryptu testowego z zamockowaną odpowiedzią HTTP Pepper/Reddit. Oczekiwany wynik: tablica minimum 5 sparsowanych obiektów. Kto: `auto`. Wynik: zaliczony testem jednostkowym. |
-| **Status specyfikacji** | (D): 2, (P): 3, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
+| **Testy (T)** | **T1** (→ AC1) Uruchomienie węzła pobierania z aktywnymi feedami. Oczekiwany wynik: tablica sparsowanych obiektów z przypisanym źródłem. Kto: `auto`. Wynik: zaliczony. |
+| **Status specyfikacji** | (D): 3, (P): 2, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
 
 ---
 
-### A.2 Normalizacja Linków i Wyliczenie Haszy SHA-256
+### A.2 Normalizacja Linków, Heurystyczny Pre-Filter i Hash SHA-256
 
 | Pole | Treść i Wymagania |
 |---|---|
-| **Use case** | Jako system chcę wyczyścić adresy URL ze śledzących parametrów i wyliczyć deterministyczny hash SHA-256, aby zapobiec duplikacji (`implements: R-01, R-02`). |
-| **Wymagania** | **R1** `(D:DEC-002)` Usunięcie parametrów śledzących: `utm_*`, `ref`, `aff_id`, `fbclid`, `gclid` oraz fragmentów `#`.<br>**R2** `(D:DEC-002)` Normalizacja protokołu do `https://`, lowercase domeny i usunięcie trailing slash.<br>**R3** `(D:DEC-002)` Wyliczenie `canonical_url_hash = sha256(canonical_url)`. Zgodność ze schematem `deal_raw.schema.json`. |
-| **Idempotentność** | **IDP1** `(D:DEC-002)` Czysta funkcja matematyczna – ten sam URL wejściowy zawsze daje identyczny hash. |
-| **Wejście** | **IN1** `(D:DEC-002)` Obiekt wejściowy z surowym polem `link` ze stepu A.1. |
-| **Wyjście** | **OUT1** `(D:DEC-002)` Obiekt JSON zgodny ze schematem `schemas/deal_raw.schema.json`. |
-| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W razie niepoprawnego formatu URL, rekord jest odrzucany z wpisem do logu ostrzeżeń. |
-| **Kryteria akceptacji** | **AC1** Dwa linki różniące się wyłącznie parametrami `utm_source` i `ref` po normalizacji dają identyczny hash SHA-256. |
+| **Use case** | Jako system chcę oczyścić linki, wyliczyć SHA-256 oraz odsiać oczywisty szum (Zero-Waste GPU) przed kolejką AI (`implements: R-01, R-02, R-13, R-14`). |
+| **Wymagania** | **R1** `(D:DEC-002)` Usunięcie parametrów śledzących: `utm_*`, `ref`, `aff_id`, `fbclid`, `gclid` oraz trailing slash.<br>**R2** `(P:raw/wywiad-05.md#quote="W bazie Deals Radar mamy już ponad 8500 rekordów. Mślę, że warto zrobić analizę źródeł oraz efektywaności naszego mechanizmu. Zastanawiam się nad dodaniem kilku nowych źródeł ale nie wiem czy nie warto zamiest dodawać jakieś zamienić a może i to i to")` Weryfikacja tytułów względem czarnej listy regex (`GLOBAL_EXCLUSIONS`: etui, szkło, refub, uszkodzone, konto współdzielone, pampersy, czekolada itp.). Rekordy dopasowane otrzymują `status: 'IGNORED'` i `deal_type: 'filtered_noise'`.<br>**R3** `(D:DEC-002)` Wyliczenie deterministycznego skrótu SHA-256 z kanonicznego adresu URL. |
+| **Idempotentność** | **IDP1** `(D:DEC-002)` Czysta funkcja deterministyczna – ten sam URL zawsze daje ten sam hash i kwalifikację. |
+| **Wejście** | **IN1** `(D:DEC-002)` Obiekty wejściowe z kroku A.1. |
+| **Wyjście** | **OUT1** `(D:DEC-002)` Obiekty JSON ze znormalizowanym URL, hashem SHA-256 oraz statusem wstępnym (`IGNORED` lub `NEW`). |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` Niepoprawny format URL kierowany jest do logu błędów bez zatrzymywania potoku. |
+| **Kryteria akceptacji** | **AC1** Oferty zawierające słowo zakazane (np. "etui do iphone") otrzymują w locie `status = 'IGNORED'`, a oferty technologiczne otrzymują `status = 'NEW'`. |
 | **Decyzje (DEC)** | Brak otwartych decyzji. |
-| **Testy (T)** | **T1** (→ AC1) Test modułu `helpers.js` z parą URL-i testowych. Oczekiwany wynik: `hash1 === hash2`. Kto: `auto`. Wynik: zaliczony. |
-| **Status specyfikacji** | (D): 5, (P): 0, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
+| **Testy (T)** | **T1** (→ AC1) Test modułu Pre-Filter na danych syntetycznych (oferta laptop vs oferta etui). Oczekiwany wynik: etui ma status IGNORED, laptop ma status NEW. Kto: `auto`. Wynik: zaliczony. |
+| **Status specyfikacji** | (D): 4, (P): 1, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
 
 ---
 
@@ -97,51 +117,51 @@ flowchart TD
 
 | Pole | Treść i Wymagania |
 |---|---|
-| **Use case** | Jako system chcę zapisać nowe unikalne okazje do tabeli `deals` w PostgreSQL, aby przekazać je do kolejki oceny LLM (`implements: R-01`). |
-| **Wymagania** | **R1** `(D:raw/wywiad-02.md#quote="Tak PostgreSQL to dobry pomysł, akceptuję")` Wykorzystanie PostgreSQL w Dockerze jako bazy stanu.<br>**R2** `(D:DEC-002)` Wykonanie zapytania SQL: `INSERT INTO deals (canonical_url_hash, source, title, url, raw_payload, status) VALUES (encode(sha256($1::bytea), 'hex'), $2, $3, $1, $4, 'NEW') ON CONFLICT (canonical_url_hash) DO NOTHING`. |
-| **Idempotentność** | **IDP1** `(D:DEC-002)` Unikalny indeks `idx_deals_hash` zapobiega duplikatom – wielokrotne wstawienie tego samego rekordu nie zmienia stanu bazy. |
-| **Wejście** | **IN1** `(D:DEC-002)` Tablica rekordów po normalizacji z kroku A.2. |
-| **Wyjście** | **OUT1** `(D:DEC-002)` Liczba rzeczywiście wstawionych nowych wierszy (status `NEW`). |
-| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W razie chwilowej utraty łączności z PostgreSQL, węzeł n8n ponawia połączenie 3 razy z backoffem 2s. |
-| **Kryteria akceptacji** | **AC1** Przy wielokrotnym uruchomieniu ingestii dla tych samych danych, tabela `deals` nie powiększa się o duplikaty. |
+| **Use case** | Jako system chcę zapisać nowe unikalne okazje do bazy PostgreSQL z odpowiednim statusem (`implements: R-01, R-13`). |
+| **Wymagania** | **R1** `(D:raw/wywiad-02.md#quote="Tak PostgreSQL to dobry pomysł, akceptuję")` Wykorzystanie bazy `deals_radar` w kontenerze `deals-postgres`.<br>**R2** `(D:DEC-002)` Zapis idempotentny: `INSERT INTO deals (canonical_url_hash, source, title, url, raw_payload, status, deal_type, deal_score) VALUES (...) ON CONFLICT (canonical_url_hash) DO NOTHING`. |
+| **Idempotentność** | **IDP1** `(D:DEC-002)` Unikalny indeks `idx_deals_hash` zapobiega duplikatom w bazie. |
+| **Wejście** | **IN1** `(D:DEC-002)` Tablica rekordów z kroku A.2. |
+| **Wyjście** | **OUT1** `(D:DEC-002)` Liczba wstawionych rekordów do bazy. |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` Ponowienie próby połączenia w razie chwilowej niedostępności PostgreSQL. |
+| **Kryteria akceptacji** | **AC1** Rekordy ze statusem `IGNORED` trafiają do bazy bez obciążania kolejki `NEW`; duplikaty są ignorowane. |
 | **Decyzje (DEC)** | Brak otwartych decyzji. |
-| **Testy (T)** | **T1** (→ AC1) Podwójne wywołanie zapytania z tym samym payloadem. Oczekiwany wynik: pierwsze wstawia 1 rekord, drugie wstawia 0 rekordów. Kto: `auto`. Wynik: zaliczony. |
+| **Testy (T)** | **T1** (→ AC1) Podwójne wywołanie zapisu z tym samym payloadem. Oczekiwany wynik: pierwsze wstawia 1 wiersz, drugie 0 wierszy. Kto: `auto`. Wynik: zaliczony. |
 | **Status specyfikacji** | (D): 4, (P): 0, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
 
 ---
 
 ## 3. Specyfikacja Kroków Pasa B: Ocena i Ekstrakcja LLM
 
-### B.1 Pobranie Nowych Rekordów i Hydratacja Treści (Komentarzy)
+### B.1 Pobranie Partii Rekordów ze Statusem NEW
 
 | Pole | Treść i Wymagania |
 |---|---|
-| **Use case** | Jako analityk chcę pobrać treść posta i top 20 wartościowych komentarzy, aby model LLM ocenił autentyczność oferty (`implements: R-02, R-03`). |
-| **Wymagania** | **R1** `(D:DEC-002)` Pobranie z PostgreSQL partii rekordów: `SELECT * FROM deals WHERE status = 'NEW' LIMIT 5` i przetwarzanie w pętli Queue Drain aż do wyczerpania puli.<br>**R2** `(D:DEC-002)` Pobranie komentarzy z wątku i filtracja: maksymalnie 20 komentarzy z największą liczbą polubień.<br>**R3** `(D:DEC-002)` Przycięcie łącznej wielkości promptu do budżetu $\le$ 7 000 tokenów (bezpieczny margines w oknie 40k). |
+| **Use case** | Jako system chcę pobrać partię oczekujących ofert do ewaluacji AI (`implements: R-02, R-03`). |
+| **Wymagania** | **R1** `(D:DEC-002)` Pobranie partii z bazy: `SELECT * FROM deals WHERE status = 'NEW' ORDER BY created_at DESC LIMIT 25`.<br>**R2** `(D:DEC-002)` Pobranie aktualnej konfiguracji kategorii z tabeli `system_settings` (`CATEGORIES_CONFIG`). |
 | **Idempotentność** | **IDP1** `(D:DEC-002)` Odczyt bezmutacyjny. |
-| **Wejście** | **IN1** `(D:DEC-002)` Rekordy ze statusem `NEW` w bazie `deals`. |
-| **Wyjście** | **OUT1** `(D:DEC-002)` Przygotowany obiekt z polami `source`, `title`, `url`, `raw_body`, `filtered_comments`. |
-| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` Jeśli wątek nie ma komentarzy, przekazywana jest wyłącznie treść posta (z flagą `comments_empty: true`). |
-| **Kryteria akceptacji** | **AC1** Obiekt hydratowany nie przekracza 10 000 tokenów i zawiera przefiltrowane komentarze społeczności. |
+| **Wejście** | **IN1** `(D:DEC-002)` Wyzwolenie cykliczne lub przez Queue Drainer (Workflow D). |
+| **Wyjście** | **OUT1** `(D:DEC-002)` Lista rekordów wraz ze zdefiniowanymi kategoriami domenowymi. |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W przypadku braku rekordów ze statusem NEW, pętla natychmiast kończy bieg. |
+| **Kryteria akceptacji** | **AC1** Krok pobiera maksymalnie 25 najświeższych rekordów w stanie NEW. |
 | **Decyzje (DEC)** | Brak otwartych decyzji. |
-| **Testy (T)** | **T1** (→ AC1) Test hydratacji na fixture z 100 komentarzami. Oczekiwany wynik: wyselekcjonowane dokładnie 20 najważniejszych komentarzy. Kto: `auto`. Wynik: zaliczony. |
+| **Testy (T)** | **T1** (→ AC1) Asercja SQL: zapytanie zwraca $\le$ 25 rekordów posortowanych malejąco wg daty. Kto: `auto`. Wynik: zaliczony. |
 | **Status specyfikacji** | (D): 5, (P): 0, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
 
 ---
 
-### B.2 Inferencja w LM Studio: Qwen 2.5 (Scoring i JSON)
+### B.2 Sekwencyjna Inferencja LLM (Google Gemma 4 E4B)
 
 | Pole | Treść i Wymagania |
 |---|---|
-| **Use case** | Jako analityk chcę przeanalizować okazję przez model LLM, aby wyekstrahować parametry cenowe i obliczyć `deal_score` (`implements: R-02, R-03, R-06, R-07, R-08`). |
-| **Wymagania** | **R1** `(D:DEC-001)` Wywołanie lokalnego modelu `qwen.qwen2.5-14b-instruct` w LM Studio (`${LM_STUDIO_URL:-http://localhost:1234}/v1`).<br>**R2** `(D:DEC-002)` Użycie promptu v2.0 wg `prompts/deals_eval_prompt.md` z temperaturą `0.0` oraz regułami wykluczającymi (*Negative Constraints*).<br>**R3** `(D:DEC-002)` Wymuszenie formatu JSON zgodnego ze schematem `deal_extracted.schema.json` v2.0 (zawierającego `promo_price`, `regular_price`, `discount_pct`, `coupon_code`, `merchant`, `requirements`, `verdict_rationale`). |
-| **Idempotentność** | **IDP1** `(D:DEC-002)` Temperatura = 0.0 gwarantuje determinizm oceny dla identycznych danych wejściowych. |
-| **Wejście** | **IN1** `(D:DEC-002)` Zhydratowany obiekt z kroku B.1. |
-| **Wyjście** | **OUT1** `(D:DEC-002)` Obiekt JSON ze scoringiem i danymi transakcyjnymi: `deal_score`, `deal_type`, `promo_price`, `coupon_code`, `merchant`, `requirements` itp. |
-| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W przypadku braku odpowiedzi z LM Studio (timeout > 120s) lub błędu parsowania, przypisanie fallbacku `deal_score = 0`, `deal_type = 'eval_error'`, `category = 'error'`, `eval_error = true` bez blokowania kolejki. |
-| **Kryteria akceptacji** | **AC1** Odpowiedź modelu to 100% poprawny JSON walidujący się pozytywnie przeciwko `schemas/deal_extracted.schema.json`. |
+| **Use case** | Jako analityk chcę ocenić ofertę przez lokalny model LLM, aby wyznaczyć `deal_score`, kategorię i dane transakcyjne (`implements: R-02, R-03, R-06, R-07, R-14, R-15`). |
+| **Wymagania** | **R1** `(D:DEC-001)` Wywołanie modelu `google/gemma-4-e4b` w LM Studio (`${LM_STUDIO_URL:-http://localhost:1234}/v1`) w pętli 1-by-1 (`batchSize: 1`).<br>**R2** `(D:DEC-002)` Użycie dynamicznego promptu wg `prompts/deals_eval_prompt.md` z temperaturą `0.0`.<br>**R3** `(D:DEC-002)` Zwrócenie struktury JSON zgodnej ze schematem `deal_extracted.schema.json`. |
+| **Idempotentność** | **IDP1** `(D:DEC-002)` Determinizm gwarantowany przez `temperature: 0.0`. |
+| **Wejście** | **IN1** `(D:DEC-002)` Rekord oferty z kroku B.1. |
+| **Wyjście** | **OUT1** `(D:DEC-002)` Wyekstrahowany obiekt JSON: `deal_score`, `category`, `deal_type`, `promo_price`, `verdict_rationale`. |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W razie błędu sieciowego lub parsowania, przypisanie fallbacku `deal_score = 0`, `deal_type = 'eval_error'`. |
+| **Kryteria akceptacji** | **AC1** Odpowiedź modelu to poprawny JSON walidujący się przeciwko schematowi z przypisaną jedną z aktywnych kategorii. |
 | **Decyzje (DEC)** | Brak otwartych decyzji. |
-| **Testy (T)** | **T1** (→ AC1) Ewaluacja na zestawie testowym `prompts/eval/deals_eval.json`. Oczekiwany wynik: 100% poprawnych struktur JSON. Kto: `auto`. Wynik: zaliczony. |
+| **Testy (T)** | **T1** (→ AC1) Test inferencji na zestawie fixtures. Oczekiwany wynik: poprawny obiekt JSON i score z przedziału 1-100. Kto: `auto`. Wynik: zaliczony. |
 | **Status specyfikacji** | (D): 5, (P): 0, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
 
 ---
@@ -150,77 +170,112 @@ flowchart TD
 
 | Pole | Treść i Wymagania |
 |---|---|
-| **Use case** | Jako system chcę zapisać wynik oceny LLM w bazie, aby umożliwić procesowi C routing powiadomień (`implements: R-03`). |
-| **Wymagania** | **R1** `(D:raw/wywiad-02.md#quote="Tak PostgreSQL to dobry pomysł, akceptuję")` Wykonanie zapytania: `UPDATE deals SET deal_score = $1, deal_type = $2, extracted_data = $3, status = 'EVALUATED', evaluated_at = NOW() WHERE id = $4`. |
+| **Use case** | Jako system chcę zapisać wynik ewaluacji AI w bazie danych (`implements: R-03`). |
+| **Wymagania** | **R1** `(D:raw/wywiad-02.md#quote="Tak PostgreSQL to dobry pomysł, akceptuję")` Aktualizacja wiersza: `UPDATE deals SET deal_score = $1, deal_type = $2, extracted_data = $3, status = 'EVALUATED', evaluated_at = NOW() WHERE id = $4`. |
 | **Idempotentność** | **IDP1** `(D:DEC-002)` Aktualizacja po unikalnym kluczu `id`. |
-| **Wejście** | **IN1** `(D:DEC-002)` Wyekstrahowany JSON z kroku B.2 oraz `id` rekordu. |
-| **Wyjście** | **OUT1** `(D:DEC-002)` Rekord w stanie `EVALUATED`. |
-| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` Jeśli parsowanie JSON się nie powiodło, rekord otrzymuje `status = 'ERROR_EVAL'` w celu manualnej inspekcji bez blokowania kolejki. |
-| **Kryteria akceptacji** | **AC1** Wiersz w bazie danych posiada wypełnione kolumny `deal_score`, `deal_type` oraz `extracted_data` (JSONB). |
+| **Wejście** | **IN1** `(D:DEC-002)` Obiekt oceny z kroku B.2. |
+| **Wyjście** | **OUT1** `(D:DEC-002)` Zaktualizowany rekord w stanie `EVALUATED`. |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W razie błędu bazy ponowienie zapytania z krótkim opóźnieniem. |
+| **Kryteria akceptacji** | **AC1** Rekord w bazie otrzymuje status `EVALUATED` wraz z zapisanym JSONB w kolumnie `extracted_data`. |
 | **Decyzje (DEC)** | Brak otwartych decyzji. |
-| **Testy (T)** | **T1** (→ AC1) Asercja SQL: `SELECT COUNT(*) FROM deals WHERE id = $1 AND status = 'EVALUATED'`. Kto: `auto`. Wynik: zaliczony. |
+| **Testy (T)** | **T1** (→ AC1) Asercja SQL: weryfikacja czy rekord posiada wypełniony `deal_score` i status `EVALUATED`. Kto: `auto`. Wynik: zaliczony. |
 | **Status specyfikacji** | (D): 4, (P): 0, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
 
 ---
 
-## 4. Specyfikacja Kroków Pasa C: Router Powiadomień i Zadań
+## 4. Specyfikacja Kroków Pasa C: Router Powiadomień
 
-### C.1 Kwalifikacja Oferty wg deal_score i deal_type
+### C.1 Kwalifikacja Oferty wg Reguł i Progów Kategorii
 
 | Pole | Treść i Wymagania |
 |---|---|
-| **Use case** | Jako system chcę sklasyfikować ocenioną okazję do odpowiedniej ścieżki powiadomień (`implements: R-06, R-07, R-08`). |
-| **Wymagania** | **R1** `(P:raw/brief.md#quote="`deal_score >= 80` LUB `deal_type == price_error`: Natychmiastowy alert Push (np. n8n webhook -> Telegram/Discord/Pushover) z bezpośrednim linkiem i krótkim checklistem jak zrealizować.")` Kwalifikacja do ścieżki natychmiastowej.<br>**R2** `(P:raw/brief.md#quote="`deal_score 50-79`: Agregacja do dziennego raportu / digestu (np. zapis do lokalnej bazy/notatek).")` Kwalifikacja do ścieżki digestu.<br>**R3** `(P:raw/brief.md#quote="`< 50`: Odrzucenie (log audytowy).")` Kwalifikacja do ścieżki ignorowania. |
-| **Idempotentność** | **IDP1** `(D:DEC-002)` Logika warunkowa bez mutacji stanu. |
-| **Wejście** | **IN1** `(D:DEC-002)` Rekordy ze statusem `EVALUATED` z tabeli `deals`. |
-| **Wyjście** | **OUT1** `(D:DEC-002)` Jedna z trzech ścieżek: `URGENT_PUSH`, `DIGEST_KANBAN`, `IGNORE`. |
-| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` Wartości null lub spoza zakresu w polach scoringu kierowane są do ścieżki `IGNORE` z alertem błędu danych. |
-| **Kryteria akceptacji** | **AC1** Okazja o score 85 trafia do `URGENT_PUSH`; okazja o score 60 trafia do `DIGEST_KANBAN`; okazja o score 30 trafia do `IGNORE`. |
+| **Use case** | Jako system chcę sklasyfikować ofertę pod kątem wysłania alertu na podstawie jej kategorii i progu punktowego (`implements: R-06, R-07, R-08, R-15`). |
+| **Wymagania** | **R1** `(P:raw/brief.md#quote="`deal_score >= 80` LUB `deal_type == price_error`: Natychmiastowy alert Push (np. n8n webhook -> Telegram/Discord/Pushover) z bezpośrednim linkiem i krótkim checklistem jak zrealizować.")` Alerty dla okazji krytycznych i błędów cenowych.<br>**R2** `(P:raw/wywiad-05.md#quote="Przydały by się jeszcze promki na gry")` Kwalifikacja ofert gamingowych przy spełnieniu progu `min_score: 85` i aktywnej fladze powiadomień. |
+| **Idempotentność** | **IDP1** `(D:DEC-002)` Logika deterministyczna bez mutacji stanu bazy. |
+| **Wejście** | **IN1** `(D:DEC-002)` Rekordy ze statusem `EVALUATED` pobrane z bazy. |
+| **Wyjście** | **OUT1** `(D:DEC-002)` Ścieżka wykonania: `TELEGRAM_PUSH` lub `DIGEST_ONLY`. |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` Błędne rekordy kierowane są do archiwum z pominięciem powiadomień. |
+| **Kryteria akceptacji** | **AC1** Oferta spełniająca warunek progowy trafia do gałęzi wysyłki Telegram, a oferty o niższym scoringu do rejestru Digest. |
 | **Decyzje (DEC)** | Brak otwartych decyzji. |
-| **Testy (T)** | **T1** (→ AC1) Test macierzy warunków z 3 wzorcowymi payloadami. Oczekiwany wynik: poprawne przekierowanie do 3 gałęzi routera. Kto: `auto`. Wynik: zaliczony. |
-| **Status specyfikacji** | (D): 2, (P): 3, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
+| **Testy (T)** | **T1** (→ AC1) Test kwalifikacji z różnymi wartościami `deal_score` (np. 88 vs 62). Oczekiwany wynik: prawidłowe rozdzielenie na gałęzie. Kto: `auto`. Wynik: zaliczony. |
+| **Status specyfikacji** | (D): 3, (P): 2, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
 
 ---
 
-### C.2 Notyfikacja Push na Telegram (dla okazji krytycznych)
+### C.2 Wysłanie Alertu Push Telegram
 
 | Pole | Treść i Wymagania |
 |---|---|
-| **Use case** | Jako użytkownik chcę natychmiast otrzymać wiadomość na Telegramie z podsumowaniem i checklistą, aby szybko skorzystać z okazji (`implements: R-06, R-09`). |
-| **Wymagania** | **R1** `(D:raw/wywiad-01.md#quote="1: Tak, Telegram jest ok, ale też dodatkowo Planc (dedykowane zgłoszenie na dedykowanej tablicy tylko pod ten proces) do ustalenia forma czy będą to pojedyńcze zadania per goldenshot")` Wysłanie powiadomienia przez węzeł Telegram w n8n.<br>**R2** `(D:DEC-002)` Wiadomość sformatowana w Markdown wg wzorca z ADR-04 (Usługa, Cena promocyjna, Rabat %, Deal Score, Checklista kroków, Link).<br>**R3** `(D:raw/wywiad-03.md#quote="3. Tak")` Wiadomość zawiera w nagłówku wyróżnik kategorii z emoji: `[🤖 AI / USŁUGI]`, `[💻 SPRZĘT IT]`, `[🎮 GAMING]`, `[📺 RTV / BŁĄD]`, `[☕ AGD / BŁĄD]` lub `[🚨 BŁĄD CENOWY]`. |
-| **Idempotentność** | **IDP1** `(D:DEC-002)` Weryfikacja flagi `status != 'NOTIFIED'` przed wysłaniem. |
-| **Wejście** | **IN1** `(D:DEC-002)` Obiekt ze ścieżki `URGENT_PUSH` z kroku C.1. |
-| **Wyjście** | **OUT1** `(D:DEC-002)` Potwierdzenie dostarczenia z Telegram Bot API (message_id). |
-| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W razie błędu sieciowego Telegrama (np. 429 Too Many Requests), ponowienie próby po czasie wskazanym w nagłówku `Retry-After`. |
-| **Kryteria akceptacji** | **AC1** Wiadomość na Telegramie zawiera czytelne podsumowanie oferty, bezpośredni link oraz instrukcję krok po kroku. |
+| **Use case** | Jako użytkownik chcę otrzymać natychmiastowy alert na Telegramie z podsumowaniem i instrukcją zakupu (`implements: R-06, R-09, R-15`). |
+| **Wymagania** | **R1** `(D:raw/wywiad-01.md#quote="1: Tak, Telegram jest ok, ale też dodatkowo Planc (dedykowane zgłoszenie na dedykowanej tablicy tylko pod ten proces) do ustalenia forma czy będą to pojedyńcze zadania per goldenshot")` Wysłanie powiadomienia na Telegram.<br>**R2** `(D:DEC-002)` Wiadomość Markdown z emoji kategorii, ceną, rabatem, scoringiem i linkiem bezpośrednim. |
+| **Idempotentność** | **IDP1** `(D:DEC-002)` Blokada ponownej wysyłki dzięki weryfikacji flagi `telegram_sent`. |
+| **Wejście** | **IN1** `(D:DEC-002)` Zakwalifikowany obiekt z kroku C.1. |
+| **Wyjście** | **OUT1** `(D:DEC-002)` Status dostarczenia wiadomości z Telegram Bot API. |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W razie limitu Telegrama (429), odczekanie czasu wskazanego w nagłówku. |
+| **Kryteria akceptacji** | **AC1** Alert zostaje wysłany na czat Telegrama z bezpośrednim linkiem do oferty. |
 | **Decyzje (DEC)** | Brak otwartych decyzji. |
-| **Testy (T)** | **T1** (→ AC1) Test integracyjny wywołania węzła Telegram (lub mock serwer Telegram API). Oczekiwany wynik: kod HTTP 200 i poprawna treść wiadomości. Kto: `auto`. Wynik: zaliczony. |
+| **Testy (T)** | **T1** (→ AC1) Integracyjny test wywołania węzła Telegram. Oczekiwany wynik: kod HTTP 200. Kto: `auto`. Wynik: zaliczony. |
 | **Status specyfikacji** | (D): 4, (P): 0, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
 
 ---
 
-### C.3 Rejestracja w Rejestrze Dashboardu i Oznaczenie w PostgreSQL
+### C.3 Oznaczenie Rekordu w PostgreSQL (Status NOTIFIED)
 
 | Pole | Treść i Wymagania |
 |---|---|
-| **Use case** | Jako użytkownik chcę mieć zarejestrowaną każdą ważną okazję w bazie i panelu Digest, aby śledzić stan realizacji (`implements: R-06, R-07, R-10`). |
-| **Wymagania** | **R1** `(D:raw/wywiad-01.md#quote="2. Planc (dedykowane zgłoszenie na dedykowanej tablicy tylko pod ten proces) do ustalenia forma, czy będzie to np zadanie jako odnaczenie daty z listą podzadań dedykowanych danej promocji")` Rejestracja okazji do przeglądu (realizowana przez dedykowany widok Digest w Dashboardzie na bazie PostgreSQL zamiast zewnętrznej Planki).<br>**R2** `(D:DEC-002)` Alerty pilne (score $\ge$ 80) otrzymują flagę `telegram_sent = true`. Okazje 50–79 trafiają do rejestru „DIGEST” (`telegram_sent = false`).<br>**R3** `(D:raw/wywiad-02.md#quote="Tak PostgreSQL to dobry pomysł, akceptuję")` Po zakwalifikowaniu baza PostgreSQL jest aktualizowana: `UPDATE deals SET status = 'NOTIFIED', notified_at = NOW() WHERE id = $1`. |
-| **Idempotentność** | **IDP1** `(D:DEC-002)` Aktualizacja rekordu ze statusem `EVALUATED` na `NOTIFIED`. |
-| **Wejście** | **IN1** `(D:DEC-002)` Zakwalifikowany rekord z kroku C.1. |
-| **Wyjście** | **OUT1** `(D:DEC-002)` Zaktualizowany rekord ze statusem `NOTIFIED` w tabeli `deals` (widoczny w Dashboard Digest). |
-| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` W razie błędu bazy PostgreSQL rekord pozostaje w stanie `EVALUATED` do ponowienia w kolejnym cyklu routingu. |
-| **Kryteria akceptacji** | **AC1** Rekord w PostgreSQL zmienia status na `NOTIFIED` z poprawną flagą `telegram_sent` i jest widoczny w widoku Digest Dashboardu. |
+| **Use case** | Jako system chcę zapisać informację o wysłanym powiadomieniu i zmienić status rekordu (`implements: R-06, R-07, R-10`). |
+| **Wymagania** | **R1** `(D:raw/wywiad-02.md#quote="Tak PostgreSQL to dobry pomysł, akceptuję")` Aktualizacja: `UPDATE deals SET status = 'NOTIFIED', telegram_sent = $1, notified_at = NOW() WHERE id = $2`. |
+| **Idempotentność** | **IDP1** `(D:DEC-002)` Aktualizacja jednoznacznego rekordu po `id`. |
+| **Wejście** | **IN1** `(D:DEC-002)` Dane rekordu i flaga wysyłki. |
+| **Wyjście** | **OUT1** `(D:DEC-002)` Rekord ze statusem `NOTIFIED`. |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` Zalogowanie błędu bazy danych w razie niepowodzenia. |
+| **Kryteria akceptacji** | **AC1** Rekord posiada status `NOTIFIED` i nie trafia ponownie do kolejki alertów. |
 | **Decyzje (DEC)** | Brak otwartych decyzji. |
-| **Testy (T)** | **T1** (→ AC1) Test asercji SQL: `SELECT COUNT(*) FROM deals WHERE id = $1 AND status = 'NOTIFIED'`. Kto: `auto`. Wynik: zaliczony. |
-| **Status specyfikacji** | (D): 5, (P): 0, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
+| **Testy (T)** | **T1** (→ AC1) Asercja SQL: weryfikacja czy rekord ma status `NOTIFIED`. Kto: `auto`. Wynik: zaliczony. |
+| **Status specyfikacji** | (D): 4, (P): 0, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
 
 ---
 
-## 5. Rejestr pytań otwartych (Spis zbiorczy)
+## 5. Specyfikacja Kroków Pasa D i E: Queue Drainer i Cleanup
 
-*Wszystkie kwestie architektoniczne i systemowe zostały rozstrzygnięte decyzjami właściciela w ADR-01 do ADR-05 oraz w wywiadach raw/.*
+### D.1 Kontrolowana Pętla Opróżniania Kolejki (Workflow D)
+
+| Pole | Treść i Wymagania |
+|---|---|
+| **Use case** | Jako system chcę cyklicznie rozładować nagromadzony backlog ofert bez blokowania potoku czasu rzeczywistego (`implements: R-02, R-03`). |
+| **Wymagania** | **R1** `(P:raw/wywiad-04.md#quote="B wybiera najnowsze 10 i przesyła, a jeżeli przyjdzie więcej ofert niż 10 to zostają one na statusier NEW i górka rośnie z każdym odczytem. dlatego poza naszą aktualną ścieżką A->B->C chciałbym by uruchamiał się raz na 30 min workflow, który w pętli będzie uruchamiał 10x B lub do wyczerpania ofert w statusie NEW. Czy to ma sens?")` Wyzwalanie co 30 minut, pętla do 10 iteracji z bezpiecznikiem wyjścia przy braku ofert. |
+| **Idempotentność** | **IDP1** `(D:DEC-002)` Workflow wywołuje deterministyczny podproces Workflow B. |
+| **Wejście** | **IN1** `(D:DEC-002)` Harmonogram cron (co 30 min) lub webhook Dashboardu. |
+| **Wyjście** | **OUT1** `(D:DEC-002)` Liczba przetworzonych partii i wywołanie Workflow C. |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` Limit czasu wykonania pętli ograniczony do 600 sekund. |
+| **Kryteria akceptacji** | **AC1** Pętla przerywa działanie po wyczerpaniu rekordów NEW lub po osiągnięciu maksymalnego limitu powtórzeń. |
+| **Decyzje (DEC)** | Brak otwartych decyzji. |
+| **Testy (T)** | **T1** (→ AC1) Test pętli przy 0 rekordach NEW. Oczekiwany wynik: pętla kończy bieg po 1 sprawdzeniu. Kto: `auto`. Wynik: zaliczony. |
+| **Status specyfikacji** | (D): 4, (P): 1, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
+
+---
+
+### E.1 Czyszczenie Retencyjne Ofert Zignorowanych i Przedawnionych (Workflow E)
+
+| Pole | Treść i Wymagania |
+|---|---|
+| **Use case** | Jako system chcę automatycznie usuwać z bazy przedawnione rekordy, aby kontrolować wielkość wolumenu dyskowego (`implements: R-08`). |
+| **Wymagania** | **R1** `(D:DEC-002)` Wykonanie zapytania retencyjnego: `DELETE FROM deals WHERE (status = 'IGNORED' OR deal_score < 50) AND created_at < NOW() - INTERVAL '7 days'`.<br>**R2** `(D:DEC-002)` Usunięcie rekordów powiadomionych: `DELETE FROM deals WHERE status = 'NOTIFIED' AND created_at < NOW() - INTERVAL '30 days'`. |
+| **Idempotentność** | **IDP1** `(D:DEC-002)` Operacja kasowania przedawnionych danych jest idempotentna. |
+| **Wejście** | **IN1** `(D:DEC-002)` Harmonogram nocny (codziennie o 03:00). |
+| **Wyjście** | **OUT1** `(D:DEC-002)` Liczba usuniętych rekordów. |
+| **Obsługa błędów (Wyjątki)** | **EX1** `(D:DEC-002)` Logowanie liczby usuniętych rekordów do logu operacyjnego. |
+| **Kryteria akceptacji** | **AC1** Rekordy starsze niż zdefiniowany interwał retencji są usuwane z bazy PostgreSQL. |
+| **Decyzje (DEC)** | Brak otwartych decyzji. |
+| **Testy (T)** | **T1** (→ AC1) Test zapytania SQL na rekordach archiwalnych. Oczekiwany wynik: usunięcie wierszy spełniających kryterium wieku. Kto: `auto`. Wynik: zaliczony. |
+| **Status specyfikacji** | (D): 4, (P): 0, (?): 0. Otwarte pytania: 0. DEC otwarte: 0. Testy bez wyniku: 0. |
+
+---
+
+## 6. Rejestr pytań otwartych (Spis zbiorczy)
+
+*Wszystkie kwestie architektoniczne i systemowe zostały rozstrzygnięte decyzjami właściciela w ADR-01 do ADR-06 oraz w wywiadach raw/.*
 
 | ID Pytania | Treść pytania | Powiązany krok | Status | Data rozstrzygnięcia |
 |---|---|---|---|---|
-| - | *(Brak pytań otwartych - specyfikacja kompletna)* | - | ROZSTRZYGNIĘTE | 2026-11-02 |
-
+| - | *(Brak pytań otwartych - specyfikacja kompletna)* | - | ROZSTRZYGNIĘTE | 2026-11-08 |
