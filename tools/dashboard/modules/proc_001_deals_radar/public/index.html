@@ -1056,29 +1056,36 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           <template x-for="feed in feeds" :key="feed.id">
-            <div class="bg-slate-900 border rounded-xl p-4 space-y-3 transition" :class="feed.enabled ? 'border-slate-700 hover:border-slate-600' : 'border-slate-800 opacity-60'">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-2">
-                  <span class="text-xl" x-text="feed.icon"></span>
-                  <div>
-                    <h4 class="text-xs font-bold text-white" x-text="feed.name"></h4>
-                    <span class="text-[10px] text-slate-400" x-text="feed.region"></span>
+            <div class="bg-slate-900 border rounded-xl p-4 space-y-3 transition flex flex-col justify-between" :class="feed.enabled ? 'border-slate-700 hover:border-slate-600 bg-slate-900/90' : 'border-slate-800 opacity-60 bg-slate-950/50'">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center space-x-2.5 min-w-0">
+                  <span class="text-2xl p-1.5 bg-slate-800/80 rounded-lg border border-slate-700/50 shrink-0" x-text="getFeedIcon(feed)"></span>
+                  <div class="min-w-0">
+                    <h4 class="text-xs font-bold text-white truncate" x-text="feed.name"></h4>
+                    <div class="flex items-center space-x-1.5 mt-0.5">
+                      <span class="text-[10px] text-slate-400" x-text="feed.region"></span>
+                      <span class="text-slate-600">•</span>
+                      <span class="text-[10px] font-mono px-1 py-0.2 rounded" :class="feed.interval_minutes === 15 ? 'bg-sky-500/10 text-sky-400 border border-sky-500/20' : 'bg-purple-500/10 text-purple-400 border border-purple-500/20'" x-text="'co ' + (feed.interval_minutes || 15) + ' min'"></span>
+                    </div>
                   </div>
                 </div>
-                <label class="relative inline-flex items-center cursor-pointer">
+                <label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
                   <input type="checkbox" x-model="feed.enabled" class="sr-only peer">
                   <div class="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
                 </label>
               </div>
 
-              <div class="pt-2 border-t border-slate-800 text-[11px] text-slate-400 space-y-1 font-mono">
-                <div class="flex justify-between">
-                  <span>W bazie:</span>
-                  <span class="font-bold text-slate-200" x-text="(feed.deals_count || 0) + ' ofert'"></span>
+              <div class="pt-2.5 border-t border-slate-800/80 text-[11px] text-slate-400 space-y-1.5 font-mono">
+                <div class="flex justify-between items-center">
+                  <span class="text-slate-400">Pobranych ofert:</span>
+                  <span class="font-bold text-slate-200 bg-slate-800/60 px-2 py-0.5 rounded border border-slate-700/40" x-text="(feed.deals_count || 0) + ' szt.'"></span>
                 </div>
-                <div class="flex justify-between">
-                  <span>Status:</span>
-                  <span class="font-bold" :class="feed.enabled ? 'text-emerald-400' : 'text-slate-500'" x-text="feed.enabled ? 'AKTYWNY' : 'WSTRZYMANY'"></span>
+                <div class="flex justify-between items-center">
+                  <span class="text-slate-400">Status pobierania:</span>
+                  <span class="font-bold flex items-center space-x-1.5" :class="feed.enabled ? 'text-emerald-400' : 'text-slate-500'">
+                    <span class="w-1.5 h-1.5 rounded-full" :class="feed.enabled ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600'"></span>
+                    <span x-text="feed.enabled ? 'AKTYWNY' : 'WSTRZYMANY'"></span>
+                  </span>
                 </div>
               </div>
             </div>
@@ -2362,6 +2369,25 @@
           } else {
             SharedKit.showToast('Nie udało się skopiować do schowka', 'error');
           }
+        },
+
+        getFeedIcon(feed) {
+          if (feed.icon && !feed.icon.includes('?')) return feed.icon;
+          const fallbackMap = {
+            pepper_elektronika: '📱',
+            pepper_komputery: '💻',
+            pepper_software: '📦',
+            mydealz_elektronik: '🇩🇪',
+            reddit_buildapcsales: '👾',
+            reddit_homelabsales: '🖥️',
+            producthunt_tech: '🚀',
+            hackernews_show: '🔶',
+            pepper: '🌶️',
+            mydealz: '🇩🇪',
+            hotukdeals: '🇬🇧',
+            reddit: '👾'
+          };
+          return fallbackMap[feed.id] || '📡';
         },
 
         getCategoryLabel(category) {
