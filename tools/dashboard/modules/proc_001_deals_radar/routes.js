@@ -36,10 +36,18 @@ function normalizeUrl(rawUrl) {
 
 function detectSource(url) {
   if (!url) return 'unknown';
+  if (url.includes('lowcygier.pl')) return 'lowcy_gier';
+  if (url.includes('pepper.pl/grupa/gry')) return 'pepper_gry';
+  if (url.includes('pepper.pl/grupa/elektronika')) return 'pepper_elektronika';
+  if (url.includes('pepper.pl/grupa/komputery')) return 'pepper_komputery';
+  if (url.includes('pepper.pl/grupa/oprogramowanie')) return 'pepper_software';
   if (url.includes('pepper.pl')) return 'pepper';
-  if (url.includes('mydealz.de')) return 'mydealz';
-  if (url.includes('hotukdeals.com')) return 'hotukdeals';
+  if (url.includes('mydealz.de')) return 'mydealz_elektronik';
+  if (url.includes('reddit.com/r/buildapcsales')) return 'reddit_buildapcsales';
+  if (url.includes('reddit.com/r/homelabsales')) return 'reddit_homelabsales';
   if (url.includes('reddit.com')) return 'reddit';
+  if (url.includes('producthunt.com')) return 'producthunt_tech';
+  if (url.includes('ycombinator.com')) return 'hackernews_show';
   return 'other';
 }
 
@@ -69,7 +77,7 @@ function parseRssItems(xmlText) {
 const DEFAULT_CATEGORIES = [
   { id: 'ai_services', label: 'Usługi & Modele AI', icon: '🤖', color: 'purple', min_score: 80, telegram_enabled: true, is_system: true, description: 'Subskrypcje LLM, kredyty chmurowe API, asystenci kodowania' },
   { id: 'hardware_it', label: 'Sprzęt & Komponenty IT', icon: '💻', color: 'blue', min_score: 95, telegram_enabled: true, is_system: true, description: 'GPU, CPU, RAM, dyski SSD/NVMe, laptopy, monitory' },
-  { id: 'gaming', label: 'Gry & Konsole', icon: '🎮', color: 'pink', min_score: 90, telegram_enabled: false, is_system: true, description: 'Konsole, pady, gry cyfrowe (Steam, GOG, Epic)' },
+  { id: 'gaming', label: 'Gry & Konsole', icon: '🎮', color: 'pink', min_score: 85, telegram_enabled: true, is_system: true, description: 'Konsole, pady, gry cyfrowe (Steam, GOG, Epic)' },
   { id: 'electronics_rtv', label: 'Elektronika & RTV', icon: '📺', color: 'amber', min_score: 85, telegram_enabled: false, is_system: true, description: 'Smartfony, smartwatche, telewizory, słuchawki' },
   { id: 'appliances_agd', label: 'Sprzęt Domowy / AGD', icon: '☕', color: 'orange', min_score: 85, telegram_enabled: false, is_system: true, description: 'Ekspresy do kawy, roboty sprzątające, sprzęt domowy' },
   { id: 'other', label: 'Pozostałe / Inne', icon: '📦', color: 'slate', min_score: 90, telegram_enabled: false, is_system: true, description: 'Odzież, akcesoria, dom, pozostały asortyment' }
@@ -83,7 +91,9 @@ const DEFAULT_FEEDS = [
   { id: 'reddit_buildapcsales', name: 'Reddit r/buildapcsales', region: 'Global / USA (USD)', url: 'https://www.reddit.com/r/buildapcsales/new.rss', icon: '👾', interval_minutes: 15, group: 'fast', enabled: true },
   { id: 'reddit_homelabsales', name: 'Reddit r/homelabsales', region: 'Global / Homelab', url: 'https://www.reddit.com/r/homelabsales/new.rss', icon: '🖥️', interval_minutes: 60, group: 'slow', enabled: true },
   { id: 'producthunt_tech', name: 'Product Hunt Tech', region: 'Global (AI / SaaS)', url: 'https://www.producthunt.com/feed', icon: '🚀', interval_minutes: 60, group: 'slow', enabled: true },
-  { id: 'hackernews_show', name: 'Hacker News Show HN', region: 'Global (Dev / Cloud)', url: 'https://news.ycombinator.com/showrss', icon: '🔶', interval_minutes: 60, group: 'slow', enabled: true }
+  { id: 'hackernews_show', name: 'Hacker News Show HN', region: 'Global (Dev / Cloud)', url: 'https://news.ycombinator.com/showrss', icon: '🔶', interval_minutes: 60, group: 'slow', enabled: true },
+  { id: 'lowcy_gier', name: 'Łowcy Gier', region: 'Polska (PLN)', url: 'https://lowcygier.pl/feed/', icon: '🎮', interval_minutes: 15, group: 'fast', enabled: true },
+  { id: 'pepper_gry', name: 'Pepper Gry', region: 'Polska (PLN)', url: 'https://www.pepper.pl/rss/grupa/gry', icon: '🎲', interval_minutes: 15, group: 'fast', enabled: true }
 ];
 
 function buildDynamicSystemPrompt(categories = []) {

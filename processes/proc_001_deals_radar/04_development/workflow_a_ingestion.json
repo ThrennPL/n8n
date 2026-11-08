@@ -141,13 +141,37 @@
     },
     {
       "parameters": {
-        "jsCode": "// =========================================================================\n// NORMALIZACJA, DETEKCJA ŹRÓDEŁ ORAZ HEURYSTYCZNY PRE-FILTERING SZUMU\n// Odrzuca oferty z czarnej listy wykluczeń bez angażowania modelu LLM\n// =========================================================================\nfunction normalizeUrl(rawUrl) {\n  if (!rawUrl) return '';\n  try {\n    const parsed = new URL(rawUrl.trim());\n    parsed.protocol = 'https:';\n    parsed.hash = '';\n    const trackingParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'ref', 'aff_id', 'fbclid', 'gclid'];\n    trackingParams.forEach(p => parsed.searchParams.delete(p));\n    let clean = parsed.toString().toLowerCase();\n    if (clean.endsWith('/')) clean = clean.slice(0, -1);\n    return clean;\n  } catch (e) {\n    return rawUrl.trim().toLowerCase();\n  }\n}\n\nfunction detectSource(url) {\n  if (!url) return 'unknown';\n  if (url.includes('pepper.pl/grupa/elektronika')) return 'pepper_elektronika';\n  if (url.includes('pepper.pl/grupa/komputery')) return 'pepper_komputery';\n  if (url.includes('pepper.pl/grupa/oprogramowanie')) return 'pepper_software';\n  if (url.includes('pepper.pl')) return 'pepper';\n  if (url.includes('mydealz.de')) return 'mydealz';\n  if (url.includes('reddit.com/r/buildapcsales')) return 'reddit_buildapc';\n  if (url.includes('reddit.com/r/homelabsales')) return 'reddit_homelab';\n  if (url.includes('reddit.com')) return 'reddit';\n  if (url.includes('producthunt.com')) return 'producthunt';\n  if (url.includes('ycombinator.com')) return 'hackernews';\n  return 'other';\n}\n\nconst GLOBAL_EXCLUSIONS = [\n  'etui', 'szklo', 'szkło', 'folia', 'obudowa na telefon', 'podkladka', 'podkładka', 'naklejki',\n  'zamiennik', 'uzywane', 'używane', 'uszkodzone', 'uszkodzony', 'refub', 'outlet',\n  'powystawowy', 'powystawowe', 'zwrot', 'referral', 'ref', 'tokeny scam',\n  'konto wspoldzielone', 'konto współdzielone', 'konto allegro', 'family slot',\n  'pdf skan', 'audiobook cd', 'czekolada', 'pampers', 'kapsułki do prania', 'proszek do prania',\n  'biustonosz', 'majtki', 'skarpetki', 'kabanos', 'karma dla psa', 'karma dla kota'\n];\n\nconst items = [];\nconst allInputs = $input.all();\n\nfor (const item of allInputs) {\n  const data = item.json;\n  const rawUrl = data.link || data.url;\n  if (!rawUrl) continue;\n  \n  const canonUrl = normalizeUrl(rawUrl);\n  if (!canonUrl) continue;\n  \n  const title = (data.title || 'Bez tytułu').trim();\n  const titleLower = title.toLowerCase();\n  \n  // Sprawdzenie wykluczeń negatywnych (Pre-Filter)\n  let matchedExclusion = null;\n  for (const ex of GLOBAL_EXCLUSIONS) {\n    if (titleLower.includes(ex)) {\n      matchedExclusion = ex;\n      break;\n    }\n  }\n  \n  const isPreFiltered = Boolean(matchedExclusion);\n  \n  items.push({\n    source: detectSource(canonUrl),\n    title: title,\n    url: canonUrl,\n    status: isPreFiltered ? 'IGNORED' : 'NEW',\n    deal_type: isPreFiltered ? 'filtered_noise' : null,\n    deal_score: isPreFiltered ? 0 : null,\n    extracted_data: isPreFiltered ? { pre_filtered: true, matched_exclusion: matchedExclusion } : {},\n    raw_payload: {\n      title: data.title,\n      pubDate: data.pubDate || data.isoDate,\n      creator: data.creator || data.author,\n      description: data.contentSnippet || data.content || data.description\n    }\n  });\n}\n\nreturn items.map(i => ({ json: i }));"
+        "url": "https://lowcygier.pl/feed/",
+        "options": {}
+      },
+      "id": "a-fetch-lowcygier",
+      "name": "Łowcy Gier RSS (PL)",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [360, 1060],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "url": "https://www.pepper.pl/rss/grupa/gry",
+        "options": {}
+      },
+      "id": "a-fetch-pepper-gry",
+      "name": "Pepper Gry (PL)",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [360, 1180],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// =========================================================================\n// NORMALIZACJA, DETEKCJA ŹRÓDEŁ ORAZ HEURYSTYCZNY PRE-FILTERING SZUMU\n// Odrzuca oferty z czarnej listy wykluczeń bez angażowania modelu LLM\n// =========================================================================\nfunction normalizeUrl(rawUrl) {\n  if (!rawUrl) return '';\n  try {\n    const parsed = new URL(rawUrl.trim());\n    parsed.protocol = 'https:';\n    parsed.hash = '';\n    const trackingParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'ref', 'aff_id', 'fbclid', 'gclid'];\n    trackingParams.forEach(p => parsed.searchParams.delete(p));\n    let clean = parsed.toString().toLowerCase();\n    if (clean.endsWith('/')) clean = clean.slice(0, -1);\n    return clean;\n  } catch (e) {\n    return rawUrl.trim().toLowerCase();\n  }\n}\n\nfunction detectSource(url) {\n  if (!url) return 'unknown';\n  if (url.includes('lowcygier.pl')) return 'lowcy_gier';\n  if (url.includes('pepper.pl/grupa/gry')) return 'pepper_gry';\n  if (url.includes('pepper.pl/grupa/elektronika')) return 'pepper_elektronika';\n  if (url.includes('pepper.pl/grupa/komputery')) return 'pepper_komputery';\n  if (url.includes('pepper.pl/grupa/oprogramowanie')) return 'pepper_software';\n  if (url.includes('pepper.pl')) return 'pepper';\n  if (url.includes('mydealz.de')) return 'mydealz';\n  if (url.includes('reddit.com/r/buildapcsales')) return 'reddit_buildapc';\n  if (url.includes('reddit.com/r/homelabsales')) return 'reddit_homelab';\n  if (url.includes('reddit.com')) return 'reddit';\n  if (url.includes('producthunt.com')) return 'producthunt';\n  if (url.includes('ycombinator.com')) return 'hackernews';\n  return 'other';\n}\n\nconst GLOBAL_EXCLUSIONS = [\n  'etui', 'szklo', 'szkło', 'folia', 'obudowa na telefon', 'podkladka', 'podkładka', 'naklejki',\n  'zamiennik', 'uzywane', 'używane', 'uszkodzone', 'uszkodzony', 'refub', 'outlet',\n  'powystawowy', 'powystawowe', 'zwrot', 'referral', 'ref', 'tokeny scam',\n  'konto wspoldzielone', 'konto współdzielone', 'konto allegro', 'family slot',\n  'dostęp do konta', 'dostep do konta', 'pdf skan', 'audiobook cd',\n  'czekolada', 'pampers', 'kapsułki do prania', 'proszek do prania',\n  'biustonosz', 'majtki', 'skarpetki', 'kabanos', 'karma dla psa', 'karma dla kota'\n];\n\nconst items = [];\nconst allInputs = $input.all();\n\nfor (const item of allInputs) {\n  const data = item.json;\n  const rawUrl = data.link || data.url;\n  if (!rawUrl) continue;\n  \n  const canonUrl = normalizeUrl(rawUrl);\n  if (!canonUrl) continue;\n  \n  const title = (data.title || 'Bez tytułu').trim();\n  const titleLower = title.toLowerCase();\n  \n  // Sprawdzenie wykluczeń negatywnych (Pre-Filter)\n  let matchedExclusion = null;\n  for (const ex of GLOBAL_EXCLUSIONS) {\n    if (titleLower.includes(ex)) {\n      matchedExclusion = ex;\n      break;\n    }\n  }\n  \n  const isPreFiltered = Boolean(matchedExclusion);\n  \n  items.push({\n    source: detectSource(canonUrl),\n    title: title,\n    url: canonUrl,\n    status: isPreFiltered ? 'IGNORED' : 'NEW',\n    deal_type: isPreFiltered ? 'filtered_noise' : null,\n    deal_score: isPreFiltered ? 0 : null,\n    extracted_data: isPreFiltered ? { pre_filtered: true, matched_exclusion: matchedExclusion } : {},\n    raw_payload: {\n      title: data.title,\n      pubDate: data.pubDate || data.isoDate,\n      creator: data.creator || data.author,\n      description: data.contentSnippet || data.content || data.description\n    }\n  });\n}\n\nreturn items.map(i => ({ json: i }));"
       },
       "id": "a-normalize-prefilter",
       "name": "Normalize URLs, Pre-Filter & Source Detection",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [700, 480]
+      "position": [700, 540]
     },
     {
       "parameters": {
@@ -161,7 +185,7 @@
       "name": "Postgres Insert ON CONFLICT",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [980, 480],
+      "position": [980, 540],
       "credentials": {
         "postgres": {
           "id": "ixK5tYWyxjm8Bp0C",
@@ -181,7 +205,9 @@
           { "node": "Reddit BuildAPCSales RSS", "type": "main", "index": 0 },
           { "node": "Reddit HomelabSales RSS", "type": "main", "index": 0 },
           { "node": "Product Hunt Tech RSS", "type": "main", "index": 0 },
-          { "node": "Hacker News Show HN RSS", "type": "main", "index": 0 }
+          { "node": "Hacker News Show HN RSS", "type": "main", "index": 0 },
+          { "node": "Łowcy Gier RSS (PL)", "type": "main", "index": 0 },
+          { "node": "Pepper Gry (PL)", "type": "main", "index": 0 }
         ]
       ]
     },
@@ -192,7 +218,9 @@
           { "node": "Pepper Komputery (PL)", "type": "main", "index": 0 },
           { "node": "Pepper Oprogramowanie (PL)", "type": "main", "index": 0 },
           { "node": "MyDealz Elektronik (DE)", "type": "main", "index": 0 },
-          { "node": "Reddit BuildAPCSales RSS", "type": "main", "index": 0 }
+          { "node": "Reddit BuildAPCSales RSS", "type": "main", "index": 0 },
+          { "node": "Łowcy Gier RSS (PL)", "type": "main", "index": 0 },
+          { "node": "Pepper Gry (PL)", "type": "main", "index": 0 }
         ]
       ]
     },
@@ -255,6 +283,20 @@
       ]
     },
     "Hacker News Show HN RSS": {
+      "main": [
+        [
+          { "node": "Normalize URLs, Pre-Filter & Source Detection", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Łowcy Gier RSS (PL)": {
+      "main": [
+        [
+          { "node": "Normalize URLs, Pre-Filter & Source Detection", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Pepper Gry (PL)": {
       "main": [
         [
           { "node": "Normalize URLs, Pre-Filter & Source Detection", "type": "main", "index": 0 }
