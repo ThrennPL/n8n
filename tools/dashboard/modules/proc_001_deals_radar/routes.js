@@ -76,10 +76,14 @@ const DEFAULT_CATEGORIES = [
 ];
 
 const DEFAULT_FEEDS = [
-  { id: 'pepper', name: 'Pepper.pl', region: 'Polska (PLN)', url: 'https://www.pepper.pl/rss/nowe', icon: '🌶️', enabled: true },
-  { id: 'mydealz', name: 'MyDealz', region: 'Niemcy (EUR)', url: 'https://www.mydealz.de/rss', icon: '🇩🇪', enabled: true },
-  { id: 'hotukdeals', name: 'HotUKDeals', region: 'Wielka Brytania (GBP)', url: 'https://www.hotukdeals.com/rss', icon: '🇬🇧', enabled: true },
-  { id: 'reddit', name: 'Reddit r/buildapcsales', region: 'Global / USA (USD)', url: 'https://www.reddit.com/r/buildapcsales/new.rss', icon: '🤖', enabled: true }
+  { id: 'pepper_elektronika', name: 'Pepper Elektronika', region: 'Polska (PLN)', url: 'https://www.pepper.pl/rss/grupa/elektronika', icon: '📱', interval_minutes: 15, group: 'fast', enabled: true },
+  { id: 'pepper_komputery', name: 'Pepper Komputery', region: 'Polska (PLN)', url: 'https://www.pepper.pl/rss/grupa/komputery', icon: '💻', interval_minutes: 15, group: 'fast', enabled: true },
+  { id: 'pepper_software', name: 'Pepper Oprogramowanie', region: 'Polska (PLN)', url: 'https://www.pepper.pl/rss/grupa/oprogramowanie', icon: '📦', interval_minutes: 15, group: 'fast', enabled: true },
+  { id: 'mydealz_elektronik', name: 'MyDealz Elektronik', region: 'Niemcy (EUR)', url: 'https://www.mydealz.de/rss/gruppe/elektronik', icon: '🇩🇪', interval_minutes: 15, group: 'fast', enabled: true },
+  { id: 'reddit_buildapcsales', name: 'Reddit r/buildapcsales', region: 'Global / USA (USD)', url: 'https://www.reddit.com/r/buildapcsales/new.rss', icon: '👾', interval_minutes: 15, group: 'fast', enabled: true },
+  { id: 'reddit_homelabsales', name: 'Reddit r/homelabsales', region: 'Global / Homelab', url: 'https://www.reddit.com/r/homelabsales/new.rss', icon: '🖥️', interval_minutes: 60, group: 'slow', enabled: true },
+  { id: 'producthunt_tech', name: 'Product Hunt Tech', region: 'Global (AI / SaaS)', url: 'https://www.producthunt.com/feed', icon: '🚀', interval_minutes: 60, group: 'slow', enabled: true },
+  { id: 'hackernews_show', name: 'Hacker News Show HN', region: 'Global (Dev / Cloud)', url: 'https://news.ycombinator.com/showrss', icon: '🔶', interval_minutes: 60, group: 'slow', enabled: true }
 ];
 
 function buildDynamicSystemPrompt(categories = []) {
@@ -1247,6 +1251,39 @@ module.exports = async function register(router, context) {
         total_deleted: total,
         message: `Wyczyszczono łącznie ${total} starych ofert (${ignoredCount} zignorowanych > 7 dni, ${notifiedCount} powiadomionych > 30 dni).`
       }));
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: err.message }));
+    }
+  });
+
+  // 24. POBIERANIE REGUŁ PRE-FILTERINGU & WYKLUCZEŃ
+  mapRoute('GET', '/rules', async (req, res) => {
+    try {
+      const resDb = await pool.query("SELECT value FROM system_settings WHERE key = 'RULES_CONFIG'");
+      let rules = {};
+      if (resDb.rows.length > 0 && resDb.rows[0].value) {
+        rules = JSON.parse(resDb.rows[0].value);
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(rules));
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: err.message }));
+    }
+  });
+
+  // 25. ZAPIS REGUŁ PRE-FILTERINGU & WYKLUCZEŃ
+  mapRoute('POST', '/rules', async (req, res) => {
+    try {
+      const body = await readJsonBody(req);
+      await pool.query(`
+        INSERT INTO system_settings (key, value) VALUES ('RULES_CONFIG', $1)
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
+      `, [JSON.stringify(body)]);
+
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ success: true, message: 'Reguły pre-filteringu zostały pomyślnie zapisane.' }));
     } catch (err) {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: err.message }));

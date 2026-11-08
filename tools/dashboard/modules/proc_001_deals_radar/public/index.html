@@ -94,7 +94,7 @@
         <span>🛠️ Stan Kolejki & Pipeline n8n</span>
         <span class="text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded font-mono" x-text="stats.new || 0">0</span>
       </button>
-      <button @click="activeTab = 'settings'; loadTelegramSettings(); loadCategories(); loadFeeds()" :class="activeTab === 'settings' ? 'bg-blue-600 text-white shadow shadow-blue-600/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-300'" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">
+      <button @click="activeTab = 'settings'; loadTelegramSettings(); loadCategories(); loadFeeds(); loadRules()" :class="activeTab === 'settings' ? 'bg-blue-600 text-white shadow shadow-blue-600/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-300'" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition">
         <span>⚙️ Reguły Alertów & Ustawienia</span>
       </button>
     </div>
@@ -1086,6 +1086,59 @@
         </div>
       </div>
 
+      <!-- 4. WIERSZ: Silnik Reguł i Wykluczeń Pre-Filteringu (Zero-Waste GPU) -->
+      <div class="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-lg space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/80 pb-3">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center space-x-2">
+              <span>🛡️ Silnik Reguł & Wykluczeń Pre-Filteringu (Zero-Waste GPU)</span>
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Definiuj globalne wykluczenia (szum odrzucany w 0 ms bez pytania LLM) oraz profile kluczowe dla AI & IT.
+            </p>
+          </div>
+          <button @click="saveRules()" :disabled="isSavingRules" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition flex items-center space-x-1.5 shadow-sm shadow-emerald-600/30">
+            <span x-show="!isSavingRules">💾 Zapisz Reguły Pre-Filteringu</span>
+            <span x-show="isSavingRules" class="animate-pulse">Zapisywanie...</span>
+          </button>
+        </div>
+
+        <!-- Globalne wykluczenia -->
+        <div class="bg-slate-900 border border-slate-700/80 rounded-xl p-4 space-y-2">
+          <label class="block text-xs font-bold text-rose-400 flex items-center space-x-1.5">
+            <span>🚫 Globalne Słowa Wykluczające (Czarne Słowa - Odrzucane Natychmiast)</span>
+          </label>
+          <p class="text-[11px] text-slate-400">Rozdzielaj słowa przecinkami. Każda oferta zawierająca którekolwiek z tych słów w tytule otrzyma status IGNORED bez angażowania modelu LLM.</p>
+          <textarea x-model="globalExclusionsText" rows="3" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-slate-200 font-mono focus:border-rose-500 focus:outline-none"></textarea>
+        </div>
+
+        <!-- Profile Słów Kluczowych AI / IT -->
+        <div class="space-y-3">
+          <h4 class="text-xs font-bold text-slate-300">🎯 Aktywne Profile Priorytetowe (AI, Hardware, Cloud, Peryferia):</h4>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <template x-for="p in rules.profiles" :key="p.id">
+              <div class="bg-slate-900 border border-slate-700/70 rounded-xl p-3.5 space-y-2 text-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-sky-400" x-text="p.name"></span>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-mono" :class="p.priority === 'high' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-slate-700 text-slate-300'" x-text="'Priorytet: ' + p.priority"></span>
+                </div>
+                <div>
+                  <span class="text-[11px] text-emerald-400 font-semibold">Słowa kluczowe:</span>
+                  <p class="text-[11px] text-slate-300 font-mono mt-0.5" x-text="p.keywords ? p.keywords.join(', ') : ''"></p>
+                </div>
+                <div>
+                  <span class="text-[11px] text-rose-400 font-semibold">Wykluczenia profilu:</span>
+                  <p class="text-[11px] text-slate-400 font-mono mt-0.5" x-text="p.exclusions ? p.exclusions.join(', ') : 'brak'"></p>
+                </div>
+                <div class="text-[11px] text-slate-400">
+                  <span>Maks. cena: </span><span class="font-bold text-slate-200 font-mono" x-text="(p.max_price_pln || 'Bez limitu') + ' PLN'"></span>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+
     </div>
 
   </main>
@@ -1524,8 +1577,11 @@
         // Kategorie i Źródła Feedu
         categories: [],
         feeds: [],
+        rules: { global_exclusions: [], profiles: [] },
+        globalExclusionsText: '',
         isSavingCategories: false,
         isSavingFeeds: false,
+        isSavingRules: false,
         isNewCategoryModalOpen: false,
         newCategoryForm: {
           id: '',
@@ -1542,6 +1598,7 @@
           await this.loadAll();
           await this.loadCategories();
           await this.loadFeeds();
+          await this.loadRules();
           await this.loadTelegramSettings();
           await this.loadHealthMatrix();
           await this.loadPipelineActivity();
@@ -2254,6 +2311,46 @@
             SharedKit.showToast(`Błąd: ${e.message}`, 'error');
           } finally {
             this.isSavingFeeds = false;
+          }
+        },
+
+        async loadRules() {
+          try {
+            const res = await fetch('/api/proc_001_deals_radar/rules');
+            if (res.ok) {
+              this.rules = await res.json();
+              this.globalExclusionsText = (this.rules.global_exclusions || []).join(', ');
+            }
+          } catch (e) {
+            console.error('Błąd pobierania reguł:', e);
+          }
+        },
+
+        async saveRules() {
+          this.isSavingRules = true;
+          try {
+            const splitted = this.globalExclusionsText
+              .split(',')
+              .map(s => s.trim().toLowerCase())
+              .filter(Boolean);
+            this.rules.global_exclusions = splitted;
+
+            const res = await fetch('/api/proc_001_deals_radar/rules', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(this.rules)
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+              SharedKit.showToast('Reguły pre-filteringu zostały pomyślnie zapisane!', 'success');
+              await this.loadRules();
+            } else {
+              SharedKit.showToast(data.error || 'Błąd zapisu reguł', 'error');
+            }
+          } catch (e) {
+            SharedKit.showToast(`Błąd zapisu: ${e.message}`, 'error');
+          } finally {
+            this.isSavingRules = false;
           }
         },
 

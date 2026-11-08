@@ -7,7 +7,7 @@
       "name": "Manual Trigger",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [60, 260]
+      "position": [60, 400]
     },
     {
       "parameters": {
@@ -15,51 +15,80 @@
           "interval": [
             {
               "field": "minutes",
-              "minutesInterval": 5
+              "minutesInterval": 15
             }
           ]
         }
       },
-      "id": "a-schedule-trigger",
-      "name": "Schedule Trigger (5m)",
+      "id": "a-schedule-fast",
+      "name": "Schedule Trigger - Fast (15m)",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [60, 460]
+      "position": [60, 200]
     },
     {
       "parameters": {
-        "url": "https://www.pepper.pl/rss/nowe",
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "a-schedule-slow",
+      "name": "Schedule Trigger - Slow (60m)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [60, 600]
+    },
+    {
+      "parameters": {
+        "url": "https://www.pepper.pl/rss/grupa/elektronika",
         "options": {}
       },
-      "id": "a-fetch-pepper",
-      "name": "Pepper RSS (PL)",
+      "id": "a-fetch-pepper-elektronika",
+      "name": "Pepper Elektronika (PL)",
       "type": "n8n-nodes-base.rssFeedRead",
       "typeVersion": 1.2,
-      "position": [300, 160],
+      "position": [360, 100],
       "continueOnFail": true
     },
     {
       "parameters": {
-        "url": "https://www.mydealz.de/rss",
+        "url": "https://www.pepper.pl/rss/grupa/komputery",
         "options": {}
       },
-      "id": "a-fetch-mydealz",
-      "name": "MyDealz RSS (DE)",
+      "id": "a-fetch-pepper-komputery",
+      "name": "Pepper Komputery (PL)",
       "type": "n8n-nodes-base.rssFeedRead",
       "typeVersion": 1.2,
-      "position": [300, 300],
+      "position": [360, 220],
       "continueOnFail": true
     },
     {
       "parameters": {
-        "url": "https://www.hotukdeals.com/rss",
+        "url": "https://www.pepper.pl/rss/grupa/oprogramowanie",
         "options": {}
       },
-      "id": "a-fetch-hotukdeals",
-      "name": "HotUKDeals RSS (UK)",
+      "id": "a-fetch-pepper-software",
+      "name": "Pepper Oprogramowanie (PL)",
       "type": "n8n-nodes-base.rssFeedRead",
       "typeVersion": 1.2,
-      "position": [300, 440],
+      "position": [360, 340],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "url": "https://www.mydealz.de/rss/gruppe/elektronik",
+        "options": {}
+      },
+      "id": "a-fetch-mydealz-elektronik",
+      "name": "MyDealz Elektronik (DE)",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [360, 460],
       "continueOnFail": true
     },
     {
@@ -67,36 +96,72 @@
         "url": "https://www.reddit.com/r/buildapcsales/new.rss",
         "options": {}
       },
-      "id": "a-fetch-reddit-rss",
+      "id": "a-fetch-reddit-buildapc",
       "name": "Reddit BuildAPCSales RSS",
       "type": "n8n-nodes-base.rssFeedRead",
       "typeVersion": 1.2,
-      "position": [300, 580],
+      "position": [360, 580],
       "continueOnFail": true
     },
     {
       "parameters": {
-        "jsCode": "// Normalizacja linków i rozpoznawanie źródła z wielu feedów\nfunction normalizeUrl(rawUrl) {\n  if (!rawUrl) return '';\n  try {\n    const parsed = new URL(rawUrl.trim());\n    parsed.protocol = 'https:';\n    parsed.hash = '';\n    \n    // Usunięcie parametrów śledzących\n    const trackingParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'ref', 'aff_id', 'fbclid', 'gclid'];\n    trackingParams.forEach(p => parsed.searchParams.delete(p));\n    \n    let clean = parsed.toString().toLowerCase();\n    if (clean.endsWith('/')) clean = clean.slice(0, -1);\n    return clean;\n  } catch (e) {\n    return rawUrl.trim().toLowerCase();\n  }\n}\n\nfunction detectSource(url) {\n  if (!url) return 'unknown';\n  if (url.includes('pepper.pl')) return 'pepper';\n  if (url.includes('mydealz.de')) return 'mydealz';\n  if (url.includes('hotukdeals.com')) return 'hotukdeals';\n  if (url.includes('reddit.com')) return 'reddit';\n  return 'other';\n}\n\nconst items = [];\nconst allInputs = $input.all();\n\nfor (const item of allInputs) {\n  const data = item.json;\n  const rawUrl = data.link || data.url;\n  if (!rawUrl) continue;\n  \n  const canonUrl = normalizeUrl(rawUrl);\n  if (canonUrl) {\n    items.push({\n      source: detectSource(canonUrl),\n      title: data.title || 'Bez tytułu',\n      url: canonUrl,\n      raw_payload: {\n        title: data.title,\n        pubDate: data.pubDate || data.isoDate,\n        creator: data.creator || data.author,\n        description: data.contentSnippet || data.content || data.description\n      }\n    });\n  }\n}\n\nreturn items.map(i => ({ json: i }));"
+        "url": "https://www.reddit.com/r/homelabsales/new.rss",
+        "options": {}
       },
-      "id": "a-normalize-hash",
-      "name": "Normalize URLs & Identify Source",
+      "id": "a-fetch-reddit-homelab",
+      "name": "Reddit HomelabSales RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [360, 700],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "url": "https://www.producthunt.com/feed",
+        "options": {}
+      },
+      "id": "a-fetch-producthunt",
+      "name": "Product Hunt Tech RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [360, 820],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "url": "https://news.ycombinator.com/showrss",
+        "options": {}
+      },
+      "id": "a-fetch-hackernews",
+      "name": "Hacker News Show HN RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [360, 940],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// =========================================================================\n// NORMALIZACJA, DETEKCJA ŹRÓDEŁ ORAZ HEURYSTYCZNY PRE-FILTERING SZUMU\n// Odrzuca oferty z czarnej listy wykluczeń bez angażowania modelu LLM\n// =========================================================================\nfunction normalizeUrl(rawUrl) {\n  if (!rawUrl) return '';\n  try {\n    const parsed = new URL(rawUrl.trim());\n    parsed.protocol = 'https:';\n    parsed.hash = '';\n    const trackingParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'ref', 'aff_id', 'fbclid', 'gclid'];\n    trackingParams.forEach(p => parsed.searchParams.delete(p));\n    let clean = parsed.toString().toLowerCase();\n    if (clean.endsWith('/')) clean = clean.slice(0, -1);\n    return clean;\n  } catch (e) {\n    return rawUrl.trim().toLowerCase();\n  }\n}\n\nfunction detectSource(url) {\n  if (!url) return 'unknown';\n  if (url.includes('pepper.pl/grupa/elektronika')) return 'pepper_elektronika';\n  if (url.includes('pepper.pl/grupa/komputery')) return 'pepper_komputery';\n  if (url.includes('pepper.pl/grupa/oprogramowanie')) return 'pepper_software';\n  if (url.includes('pepper.pl')) return 'pepper';\n  if (url.includes('mydealz.de')) return 'mydealz';\n  if (url.includes('reddit.com/r/buildapcsales')) return 'reddit_buildapc';\n  if (url.includes('reddit.com/r/homelabsales')) return 'reddit_homelab';\n  if (url.includes('reddit.com')) return 'reddit';\n  if (url.includes('producthunt.com')) return 'producthunt';\n  if (url.includes('ycombinator.com')) return 'hackernews';\n  return 'other';\n}\n\nconst GLOBAL_EXCLUSIONS = [\n  'etui', 'szklo', 'szkło', 'folia', 'obudowa na telefon', 'podkladka', 'podkładka', 'naklejki',\n  'zamiennik', 'uzywane', 'używane', 'uszkodzone', 'uszkodzony', 'refub', 'outlet',\n  'powystawowy', 'powystawowe', 'zwrot', 'referral', 'ref', 'tokeny scam',\n  'konto wspoldzielone', 'konto współdzielone', 'konto allegro', 'family slot',\n  'pdf skan', 'audiobook cd', 'czekolada', 'pampers', 'kapsułki do prania', 'proszek do prania',\n  'biustonosz', 'majtki', 'skarpetki', 'kabanos', 'karma dla psa', 'karma dla kota'\n];\n\nconst items = [];\nconst allInputs = $input.all();\n\nfor (const item of allInputs) {\n  const data = item.json;\n  const rawUrl = data.link || data.url;\n  if (!rawUrl) continue;\n  \n  const canonUrl = normalizeUrl(rawUrl);\n  if (!canonUrl) continue;\n  \n  const title = (data.title || 'Bez tytułu').trim();\n  const titleLower = title.toLowerCase();\n  \n  // Sprawdzenie wykluczeń negatywnych (Pre-Filter)\n  let matchedExclusion = null;\n  for (const ex of GLOBAL_EXCLUSIONS) {\n    if (titleLower.includes(ex)) {\n      matchedExclusion = ex;\n      break;\n    }\n  }\n  \n  const isPreFiltered = Boolean(matchedExclusion);\n  \n  items.push({\n    source: detectSource(canonUrl),\n    title: title,\n    url: canonUrl,\n    status: isPreFiltered ? 'IGNORED' : 'NEW',\n    deal_type: isPreFiltered ? 'filtered_noise' : null,\n    deal_score: isPreFiltered ? 0 : null,\n    extracted_data: isPreFiltered ? { pre_filtered: true, matched_exclusion: matchedExclusion } : {},\n    raw_payload: {\n      title: data.title,\n      pubDate: data.pubDate || data.isoDate,\n      creator: data.creator || data.author,\n      description: data.contentSnippet || data.content || data.description\n    }\n  });\n}\n\nreturn items.map(i => ({ json: i }));"
+      },
+      "id": "a-normalize-prefilter",
+      "name": "Normalize URLs, Pre-Filter & Source Detection",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [580, 360]
+      "position": [700, 480]
     },
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO deals (canonical_url_hash, source, title, url, raw_payload, status) VALUES (encode(sha256($1::bytea), 'hex'), $2, $3, $1, $4, 'NEW') ON CONFLICT (canonical_url_hash) DO NOTHING RETURNING id, canonical_url_hash, status;",
+        "query": "INSERT INTO deals (canonical_url_hash, source, title, url, raw_payload, status, deal_type, deal_score, extracted_data) VALUES (encode(sha256($1::bytea), 'hex'), $2, $3, $1, $4, $5, $6, $7, $8) ON CONFLICT (canonical_url_hash) DO NOTHING RETURNING id, canonical_url_hash, status;",
         "options": {
-          "queryReplacement": "={{ [ $json.url, $json.source, $json.title, $json.raw_payload ] }}"
+          "queryReplacement": "={{ [ $json.url, $json.source, $json.title, $json.raw_payload, $json.status, $json.deal_type, $json.deal_score, $json.extracted_data ] }}"
         }
       },
       "id": "a-postgres-insert",
       "name": "Postgres Insert ON CONFLICT",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
-      "position": [840, 360],
+      "position": [980, 480],
       "credentials": {
         "postgres": {
           "id": "ixK5tYWyxjm8Bp0C",
@@ -109,52 +174,94 @@
     "Manual Trigger": {
       "main": [
         [
-          { "node": "Pepper RSS (PL)", "type": "main", "index": 0 },
-          { "node": "MyDealz RSS (DE)", "type": "main", "index": 0 },
-          { "node": "HotUKDeals RSS (UK)", "type": "main", "index": 0 },
+          { "node": "Pepper Elektronika (PL)", "type": "main", "index": 0 },
+          { "node": "Pepper Komputery (PL)", "type": "main", "index": 0 },
+          { "node": "Pepper Oprogramowanie (PL)", "type": "main", "index": 0 },
+          { "node": "MyDealz Elektronik (DE)", "type": "main", "index": 0 },
+          { "node": "Reddit BuildAPCSales RSS", "type": "main", "index": 0 },
+          { "node": "Reddit HomelabSales RSS", "type": "main", "index": 0 },
+          { "node": "Product Hunt Tech RSS", "type": "main", "index": 0 },
+          { "node": "Hacker News Show HN RSS", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Schedule Trigger - Fast (15m)": {
+      "main": [
+        [
+          { "node": "Pepper Elektronika (PL)", "type": "main", "index": 0 },
+          { "node": "Pepper Komputery (PL)", "type": "main", "index": 0 },
+          { "node": "Pepper Oprogramowanie (PL)", "type": "main", "index": 0 },
+          { "node": "MyDealz Elektronik (DE)", "type": "main", "index": 0 },
           { "node": "Reddit BuildAPCSales RSS", "type": "main", "index": 0 }
         ]
       ]
     },
-    "Schedule Trigger (5m)": {
+    "Schedule Trigger - Slow (60m)": {
       "main": [
         [
-          { "node": "Pepper RSS (PL)", "type": "main", "index": 0 },
-          { "node": "MyDealz RSS (DE)", "type": "main", "index": 0 },
-          { "node": "HotUKDeals RSS (UK)", "type": "main", "index": 0 },
-          { "node": "Reddit BuildAPCSales RSS", "type": "main", "index": 0 }
+          { "node": "Reddit HomelabSales RSS", "type": "main", "index": 0 },
+          { "node": "Product Hunt Tech RSS", "type": "main", "index": 0 },
+          { "node": "Hacker News Show HN RSS", "type": "main", "index": 0 }
         ]
       ]
     },
-    "Pepper RSS (PL)": {
+    "Pepper Elektronika (PL)": {
       "main": [
         [
-          { "node": "Normalize URLs & Identify Source", "type": "main", "index": 0 }
+          { "node": "Normalize URLs, Pre-Filter & Source Detection", "type": "main", "index": 0 }
         ]
       ]
     },
-    "MyDealz RSS (DE)": {
+    "Pepper Komputery (PL)": {
       "main": [
         [
-          { "node": "Normalize URLs & Identify Source", "type": "main", "index": 0 }
+          { "node": "Normalize URLs, Pre-Filter & Source Detection", "type": "main", "index": 0 }
         ]
       ]
     },
-    "HotUKDeals RSS (UK)": {
+    "Pepper Oprogramowanie (PL)": {
       "main": [
         [
-          { "node": "Normalize URLs & Identify Source", "type": "main", "index": 0 }
+          { "node": "Normalize URLs, Pre-Filter & Source Detection", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "MyDealz Elektronik (DE)": {
+      "main": [
+        [
+          { "node": "Normalize URLs, Pre-Filter & Source Detection", "type": "main", "index": 0 }
         ]
       ]
     },
     "Reddit BuildAPCSales RSS": {
       "main": [
         [
-          { "node": "Normalize URLs & Identify Source", "type": "main", "index": 0 }
+          { "node": "Normalize URLs, Pre-Filter & Source Detection", "type": "main", "index": 0 }
         ]
       ]
     },
-    "Normalize URLs & Identify Source": {
+    "Reddit HomelabSales RSS": {
+      "main": [
+        [
+          { "node": "Normalize URLs, Pre-Filter & Source Detection", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Product Hunt Tech RSS": {
+      "main": [
+        [
+          { "node": "Normalize URLs, Pre-Filter & Source Detection", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Hacker News Show HN RSS": {
+      "main": [
+        [
+          { "node": "Normalize URLs, Pre-Filter & Source Detection", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Normalize URLs, Pre-Filter & Source Detection": {
       "main": [
         [
           { "node": "Postgres Insert ON CONFLICT", "type": "main", "index": 0 }
