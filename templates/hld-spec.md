@@ -7,6 +7,7 @@ title: "Analiza Biznesowa i High-Level Design (HLD)"
 version: "1.0.0"
 created_at: "YYYY-MM-DD"
 updated_at: "YYYY-MM-DD"
+verified_at: "YYYY-MM-DD"
 author: "ba-analyst"
 traceability:
   implements_requirements: []
@@ -75,15 +76,24 @@ risks: []
 
 ---
 
-## 6. Diagram Przebiegu Biznesowego (High-Level Process Flow)
+## 6. Diagram Przebiegu Biznesowego (PlantUML)
 
-```mermaid
-flowchart LR
-    A["Klient przesyła dokument"] --> B["Weryfikacja danych kontrahenta"]
-    B --> C{"Czy dane poprawne?"}
-    C -->|Tak| D["Zarejestrowanie w systemie"]
-    C -->|Nie| E["Wysłanie prośby o korektę"]
-    D --> F["Powiadomienie o sukcesie"]
+> Zasady jakościowe: jeden kierunek przepływu, etykieta na każdej krawędzi, max ~15 węzłów.
+
+```plantuml
+@startuml
+left to right direction
+start
+:Klient przesyła dokument;
+:Weryfikacja danych kontrahenta;
+if (Czy dane poprawne?) then (Tak)
+  :Zarejestrowanie w systemie;
+  :Powiadomienie o sukcesie;
+else (Nie)
+  :Wysłanie prośby o korektę;
+endif
+stop
+@enduml
 ```
 
 ---

@@ -26,17 +26,20 @@ Tradycyjne tworzenie automatyzacji w edytorach No-Code/Low-Code często prowadzi
 
 Każdy proces biznesowy w repozytorium realizowany jest w ścisłej sekwencji 4 faz. Żadna faza nie może zostać pominięta ani zrealizowana przed formalnym zatwierdzeniem fazy poprzedzającej:
 
-```mermaid
-flowchart LR
-    R["Źródła (raw/)<br><i>Append-Only</i>"] --> F1["<b>01_business</b><br>Analiza HLD<br>Wymagania R-xx<br>Wskaźniki KPI"]
-    F1 --> G1{"Bramka 1<br>Audit & Accept"}
-    G1 -->|Zatwierdzone| F2["<b>02_architecture</b><br>Decyzje ADR<br>Dekompozycja<br>Idempotencja"]
-    F2 --> G2{"Bramka 2<br>Audit & Accept"}
-    G2 -->|Zatwierdzone| F3["<b>03_system</b><br>Specyfikacja kroków<br>JSON Schema<br>Prompty AI"]
-    F3 --> G3{"Bramka 3<br>Audit & Accept"}
-    G3 -->|Zatwierdzone| F4["<b>04_development</b><br>Workflow n8n JSON<br>Migracje SQL<br>Testy integracyjne"]
-    F4 --> G4{"Bramka 4<br>Sanitize & Deploy"}
-    G4 -->|Sukces| P["Wdrożenie Produkcyjne"]
+```plantuml
+@startuml
+left to right direction
+
+[Źródła (raw/)\nAppend-Only] --> [01_business\nHLD, R-xx, KPI] : brief i wywiady
+[01_business\nHLD, R-xx, KPI] --> [Bramka 1: Audit & Accept] : review.md
+[Bramka 1: Audit & Accept] --> [02_architecture\nADR, Idempotencja] : ACCEPTED
+[02_architecture\nADR, Idempotencja] --> [Bramka 2: Audit & Accept] : review.md
+[Bramka 2: Audit & Accept] --> [03_system\nKroki, Schemas, Prompty] : ACCEPTED
+[03_system\nKroki, Schemas, Prompty] --> [Bramka 3: Audit & Accept] : review.md
+[Bramka 3: Audit & Accept] --> [04_development\nWorkflow JSON, SQL, Testy, Runbooki] : ACCEPTED
+[04_development\nWorkflow JSON, SQL, Testy, Runbooki] --> [Bramka 4: Sanitize & Deploy] : run-tests.ps1
+[Bramka 4: Sanitize & Deploy] --> [Wdrożenie Produkcyjne] : 0 naruszeń
+@enduml
 ```
 
 | Faza | Zakres i Artefakty | Szablony | Bramka Jakościowa (Quality Gate) |
@@ -44,7 +47,7 @@ flowchart LR
 | **`01_business`** | Analiza biznesowa (HLD), cele biznesowe, wskaźniki KPI, granice zakresu (in-scope / out-of-scope), wymagania biznesowe (`R-01`...`R-n`). | `templates/hld-spec.md` | Raport `review.md`, 0 pytań otwartych `(?)`, formalna akceptacja w `APPROVALS.md`. |
 | **`02_architecture`** | Architektura systemu, dekompozycja na mikroprocesy n8n, decyzje architektoniczne (ADR), idempotencja, deduplikacja, strategie rate-limit. | `templates/adr-spec.md` | Raport `review.md`, kompletność powiązań ADR -> Wymagania, wpis w `APPROVALS.md`. |
 | **`03_system`** | Specyfikacja techniczna każdego węzła, kontrakty JSON Schema wejścia/wyjścia, wersjonowane prompty dla modeli językowych. | `templates/step-spec.md`<br>`templates/prompt-spec.md` | Raport `review.md`, weryfikacja kontraktów, pokrycie testami `(T -> AC)`, wpis w `APPROVALS.md`. |
-| **`04_development`** | Pliki workflow n8n JSON, skrypty inicjalizacyjne bazy danych (SQL), fixtures, testy end-to-end, sanityzacja poświadczeń. | `templates/review-spec.md` | Sukces `tools/testing/run-tests.ps1`, 0 naruszeń w `sanitize-workflow.ps1`, akceptacja końcowa. |
+| **`04_development`** | Pliki workflow n8n JSON, skrypty inicjalizacyjne bazy danych (SQL), fixtures, testy end-to-end, procedury operacyjne (runbooki), sanityzacja poświadczeń. | `templates/runbook-spec.md`<br>`templates/review-spec.md` | Sukces `tools/testing/run-tests.ps1`, 0 naruszeń w `sanitize-workflow.ps1`, akceptacja końcowa. |
 
 ---
 
@@ -76,7 +79,7 @@ Repozytorium realizuje rygorystyczne wytyczne bezpieczeństwa Secret-Free GitOps
 
 1. **Zakaz sekretów w kodzie:** Żaden plik JSON workflowu, skrypt ani dokument Markdown nie zawiera haseł, tokenów Bearer, prywatnych kluczy ani prywatnych adresów IP sieci LAN.
 2. **Referencje środowiskowe n8n:** Wszelkie poświadczenia są dynamicznie wstrzykiwane w n8n za pomocą zmiennych środowiskowych: `{{ $env.NAZWA_ZMIENNEJ }}` lub dedykowanych magazynów *n8n Credentials*.
-3. **Automatyczny Skaner Sanityzacji:** Każda zmiana przed commitem weryfikowana jest skryptem audytorskim:
+3. **Automatyczny Skaner Sanityzacji:** Każda zmiana przed commitem weryfikowana jest skryptem audytorskim (lokalnie przez hook `.hooks/pre-commit`, po jednorazowym podpięciu `git config core.hooksPath .hooks`):
    ```powershell
    powershell -File tools/security/sanitize-workflow.ps1 -FullRepoScan
    ```
@@ -88,7 +91,7 @@ Repozytorium realizuje rygorystyczne wytyczne bezpieczeństwa Secret-Free GitOps
 ```
 n8n/
 ├── .agent/                  # Reguły inżynierskie i dedykowane umiejętności operacyjne
-│   ├── rules/               # Rygorystyczne reguły (evidence-standard, sdlc-gates, security, operator-dashboard)
+│   ├── rules/               # Rygorystyczne reguły (evidence-standard, sdlc-gates, security, operator-dashboard, engineering-standards)
 │   └── skills/              # Umiejętności CLI agenta (n8n-gitops, phase-auditor)
 ├── .github/                 # Automatyzacja CI/CD i reguły właścicielskie
 │   ├── workflows/ci.yml     # Automatyczny pipeline GitHub Actions (linter & secrets scanner)
@@ -100,7 +103,7 @@ n8n/
 ├── processes/               # Izolowane procesy biznesowe (każdy proces ma własne SDLC)
 │   ├── proc_001_deals_radar/# [Wdrożony] Proces Deals Radar (monitoring AI & Tech)
 │   └── proc_002_ai_newsletter/# [Wdrożony] Proces AI Newsletter Hub (agregacja & kuracja HITL)
-├── templates/               # Standaryzowane szablony artefaktów (HLD, ADR, Steps, Prompts, Review)
+├── templates/               # Standaryzowane szablony artefaktów (HLD, ADR, Steps, Prompts, Runbook, Review)
 ├── tools/                   # Narzędzia inżynierskie wspierające cykl wytwórczy
 │   ├── auditor/             # Deterministyczny audytor faz SDLC (audit-phase, approve-phase)
 │   ├── dashboard/           # Tools Dashboard Hub – modułowy portal operatorski UI (Alpine.js + Tailwind)
@@ -134,15 +137,25 @@ n8n/
 
 Centralny portal operatorski [**`tools/dashboard/`**](tools/dashboard/README.md) konsoliduje interfejsy graficzne wszystkich procesów biznesowych pod wspólnym adresem **`http://localhost:8080`**. Zgodnie ze standardem architektonicznym [`.agent/rules/operator-dashboard-standard.md`](.agent/rules/operator-dashboard-standard.md), interfejsy procesów są tworzone jako wtyczki (*plug-in modules*) zasilające wspólny launcher.
 
-```mermaid
-graph TD
-    User([Operator / Human-in-the-Loop]) --> HubUI["Tools Dashboard Hub (:8080)<br><i>Launcher kafelkowy & SharedKit</i>"]
-    HubUI --> Mod1["Moduł /modules/proc_001_deals_radar/<br><b>Deals Radar</b>: Strumień, Kategorie, Suwaki Telegram"]
-    HubUI --> Mod2["Moduł /modules/proc_002_ai_newsletter/<br><b>AI Newsletter</b>: Kuracja, Gotowość, Live Preview HTML"]
-    Mod1 --> PG[("PostgreSQL")]
-    Mod2 --> PG
-    Mod1 --> N8N["Instancja n8n (:5678)"]
-    Mod2 --> N8N
+```plantuml
+@startuml
+top to bottom direction
+
+actor "Operator / HITL" as User
+component "Tools Dashboard Hub (:8080)\nLauncher kafelkowy & SharedKit" as HubUI
+component "Moduł /modules/proc_001_deals_radar/\nDeals Radar: Strumień, Kategorie, Suwaki Telegram" as Mod1
+component "Moduł /modules/proc_002_ai_newsletter/\nAI Newsletter: Kuracja, Gotowość, Live Preview HTML" as Mod2
+database "PostgreSQL" as PG
+component "Instancja n8n (:5678)" as N8N
+
+User --> HubUI : przeglądarka
+HubUI --> Mod1 : routing
+HubUI --> Mod2 : routing
+Mod1 --> PG : SQL
+Mod2 --> PG : SQL
+Mod1 --> N8N : webhooks / API
+Mod2 --> N8N : webhooks / API
+@enduml
 ```
 
 ### Dostępne Moduły w Portalu:
@@ -158,6 +171,9 @@ graph TD
 Wszystkie usługi środowiska uruchamiane są deterministycznie w kontenerach Docker lub bezpośrednio przez narzędzia CLI:
 
 ```powershell
+# 0. Jednorazowa aktywacja lokalnego pre-commit hooka (sekrety + INDEX.md)
+git config core.hooksPath .hooks
+
 # 1. Uruchomienie Portalu Operatorskiego Dashboard Hub (Port 8080)
 docker compose up -d
 
@@ -177,28 +193,29 @@ powershell -File tools/indexer/build-index.ps1
 
 W tym środowisku **użytkownik nie pisze specyfikacji ani nie tworzy ręcznie katalogów**. Człowiek przychodzi z pomysłem biznesowym, a **Agent AI (Hermes / Antigravity)** przejmuje rolę inżyniera prowadzącego, samodzielnie dbając o strukturę projektu i bezpiecznie przeprowadzając użytkownika przez pełen cykl **SDLC**:
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor U as Człowiek (Właściciel)
-    participant A as Agent AI (Metodyka Hermes)
-    participant R as Repozytorium SDLC
-    participant G as Bramka Jakościowa (Quality Gate)
-    participant N as Instancja n8n
+```plantuml
+@startuml
+autonumber
+actor "Człowiek (Właściciel)" as U
+participant "Agent AI (Metodyka Hermes)" as A
+participant "Repozytorium SDLC" as R
+participant "Bramka Jakościowa (Quality Gate)" as G
+participant "Instancja n8n" as N
 
-    U->>A: "Chcę proces do monitorowania..." (Pomysł / Brief)
-    Note over A,R: Agent tworzy strukturę processes/proc_xxx/ i zapisuje raw/brief.md (Append-Only)
-    A->>U: Pytania doprecyzowujące (Wywiad ustrukturyzowany)
-    U->>A: Odpowiedzi biznesowe (Zapis do raw/wywiad.md)
-    A->>R: Generuje 01_business/hld.md (Zasada Zero Hallucination)
-    A->>G: Uruchamia audit-phase.ps1 (Weryfikacja: 0 pytań otwartych)
-    A->>U: Przedstawia review.md z prośbą o akceptację fazy 01
-    U->>R: Formalne zatwierdzenie w APPROVALS.md (Human-Only Zone)
-    Note over A,R: Kolejno: 02_architecture (ADR) ➔ 03_system (Kroki, JSON Schema, Prompty)
-    A->>R: Implementacja 04_development (Workflow JSON, Baza SQL, Testy)
-    A->>G: Skaner bezpieczeństwa sanitize-workflow.ps1 (Zero sekretów)
-    A->>N: Automatyczny deploy do instancji n8n i testy integracyjne
-    A->>U: Gotowy, przetestowany proces produkcyjny + Panel Operatorski
+U -> A : "Chcę proces do monitorowania..." (Pomysł / Brief)
+note over A, R : Agent tworzy strukturę processes/proc_xxx/ i zapisuje raw/brief.md (Append-Only)
+A -> U : Pytania doprecyzowujące (Wywiad ustrukturyzowany)
+U -> A : Odpowiedzi biznesowe (Zapis do raw/wywiad.md)
+A -> R : Generuje 01_business/hld.md (Zasada Zero Hallucination)
+A -> G : Uruchamia audit-phase.ps1 (Weryfikacja: 0 pytań otwartych)
+A -> U : Przedstawia review.md z prośbą o akceptację fazy 01
+U -> R : Formalne zatwierdzenie w APPROVALS.md (Human-Only Zone)
+note over A, R : Kolejno: 02_architecture (ADR) -> 03_system (Kroki, JSON Schema, Prompty)
+A -> R : Implementacja 04_development (Workflow JSON, Baza SQL, Testy, Runbooki)
+A -> G : Skaner bezpieczeństwa sanitize-workflow.ps1 (Zero sekretów)
+A -> N : Automatyczny deploy do instancji n8n i testy integracyjne
+A -> U : Gotowy, przetestowany proces produkcyjny + Panel Operatorski
+@enduml
 ```
 
 ### Przebieg współpracy krok po kroku:
@@ -224,4 +241,6 @@ sequenceDiagram
 
 ## 📄 Licencja
 
-Projekt udostępniany na licencji MIT. Szczegóły w pliku [LICENSE](LICENSE).
+Zawartość tego repozytorium (szablony, skrypty, narzędzia SDLC, kod Dashboard Huba oraz definicje workflowów) jest udostępniana na licencji MIT — szczegóły w pliku [LICENSE](LICENSE).
+
+Licencja MIT dotyczy **wyłącznie tego środowiska i kodu w niniejszym repozytorium**. Wymagane aplikacje, silniki oraz usługi zewnętrzne (m.in. n8n, PostgreSQL, Docker, LM Studio oraz zewnętrzni dostawcy AI/API) podlegają własnym, odrębnym licencjom i warunkom korzystania.

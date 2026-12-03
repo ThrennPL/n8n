@@ -7,6 +7,7 @@ title: "Decyzja Architektoniczna: {{Tytuł decyzji}}"
 version: "1.0.0"
 created_at: "YYYY-MM-DD"
 updated_at: "YYYY-MM-DD"
+verified_at: "YYYY-MM-DD"
 author: "solution-architect"
 traceability:
   implements_requirements: ["R-01", "R-03"]
@@ -61,21 +62,24 @@ Uzasadnienie: Rozwiązanie spełnia wymóg skalowalności i odporności na przer
 
 ---
 
-## 6. Diagram Architektury / Sekwencji (C4 / Sequence Diagram)
+## 6. Diagram Architektury / Sekwencji (PlantUML)
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant W as Webhook n8n
-    participant C as Węzeł Code (Walidacja)
-    participant Q as Qdrant (Wektory)
-    participant API as Serwis Zewnętrzny
+> Zasady jakościowe: jeden kierunek przepływu, etykieta na każdej krawędzi, max ~15 węzłów.
 
-    W->>C: Przekazanie payloadu wejściowego
-    C->>Q: Zapytanie o podobne dokumenty
-    Q-->>C: Wynik wektorowy
-    C->>API: Autoryzowane zapytanie HTTP
-    API-->>C: Potwierdzenie zapisu (200 OK)
-    C-->>W: Zwrócenie odpowiedzi do klienta
+```plantuml
+@startuml
+autonumber
+participant "Webhook n8n" as W
+participant "Węzeł Code (Walidacja)" as C
+participant "Qdrant (Wektory)" as Q
+participant "Serwis Zewnętrzny" as API
+
+W -> C : Przekazanie payloadu wejściowego
+C -> Q : Zapytanie o podobne dokumenty
+Q --> C : Wynik wektorowy
+C -> API : Autoryzowane zapytanie HTTP
+API --> C : Potwierdzenie zapisu (200 OK)
+C --> W : Zwrócenie odpowiedzi do klienta
+@enduml
 ```
 

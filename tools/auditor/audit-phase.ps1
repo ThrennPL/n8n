@@ -109,11 +109,54 @@ if (Test-Path $phasePath) {
                 $errors += "Plik $($file.Name): Kryterium akceptacji $acId nie posiada przypisanego testu T."
             }
         }
+
+        # 2d. Ostrzezenia jakosciowe: preferencja PlantUML zamiast Mermaid
+        if ($content -match '(?m)^```\s*mermaid\b') {
+            $warnings += "Plik $($file.Name): wykryto diagram Mermaid; zalecana migracja na blok ```plantuml."
+        }
+
+        # 2e. Ostrzezenia dla fazy 03 (specyfikacje krokow): indeks krokow i kotwice przy ### X.n
+        if ($Phase -eq "03") {
+            $stepHeaders = [regex]::Matches($content, '(?m)^###\s+([A-Z]+\.\d+[^\r\n]*)')
+            if ($stepHeaders.Count -gt 0 -or $file.Directory.Name -eq "steps") {
+                $indexPattern = '(?i)indeks krok[o' + [char]0x00F3 + ']w'
+                if (-not ($content -match $indexPattern)) {
+                    $warnings += "Plik $($file.Name): brak sekcji 'Indeks krokow'."
+                }
+
+                $lines = $content -split "\r?\n"
+                for ($i = 0; $i -lt $lines.Count; $i++) {
+                    if ($lines[$i] -match '^###\s+([A-Z]+\.\d+.*)') {
+                        $stepTitle = $matches[1].Trim()
+                        $hasAnchor = $false
+                        for ($j = $i - 1; $j -ge [Math]::Max(0, $i - 2); $j--) {
+                            if ($lines[$j] -match '<a\s+id=["''][^"'']+["'']\s*>\s*</a>') {
+                                $hasAnchor = $true
+                                break
+                            }
+                            if ($lines[$j].Trim() -ne "") {
+                                break
+                            }
+                        }
+                        if (-not $hasAnchor) {
+                            $warnings += "Plik $($file.Name): krok '$stepTitle' nie ma poprzedzajacej kotwicy <a id='...'></a>."
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 # 3. Podsumowanie
 Write-Host ""
+if ($warnings.Count -gt 0) {
+    Write-Host "[OSTRZEZENIA] Wykryto $($warnings.Count) uwag jakosciowych (nie blokuja audytu):" -ForegroundColor Yellow
+    foreach ($warn in $warnings) {
+        Write-Host " - $warn" -ForegroundColor Yellow
+    }
+    Write-Host ""
+}
 if ($errors.Count -eq 0) {
     Write-Host "[AUDYT ZALICZONY] Wszystkie wymagania formalne fazy $Phase zostaly spelnione!" -ForegroundColor Green
     Write-Host "Obiekt $Process spelnil kryteria jakosciowe fazy $Phase." -ForegroundColor Green

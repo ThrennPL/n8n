@@ -31,6 +31,7 @@ Przy tworzeniu artefaktów zawsze bazuj na szablonach z katalogu `templates/`:
 - `templates/adr-spec.md` -> dla decyzji architektonicznych (`02_architecture/adr-*.md`)
 - `templates/step-spec.md` -> dla specyfikacji kroków (`03_system/steps/*.md`)
 - `templates/prompt-spec.md` -> dla promptów AI (`03_system/prompts/*.md`)
+- `templates/runbook-spec.md` -> dla procedur operacyjnych (`04_development/runbooks/*.md` lub `runbook-*.md`)
 - `templates/review-spec.md` -> dla raportów z inspekcji (`review.md`)
 
 ---
