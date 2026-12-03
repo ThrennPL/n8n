@@ -99,26 +99,27 @@ Oferta w ramach promocji Revolut / Samsung. Potwierdzone działanie przez 40+ u�
 
 ---
 
-## 6. Diagram Sekwencji Routingu Powiadomień (Mermaid)
+## 6. Diagram Sekwencji Routingu Powiadomień (PlantUML)
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant R as Mikro-proces C (Router)
-    participant TG as Telegram Bot API
-    participant PL as Planka API (localhost:3000)
+```plantuml
+@startuml
+autonumber
+participant "Mikro-proces C (Router)" as R
+participant "Telegram Bot API" as TG
+participant "Planka API (localhost:3000)" as PL
 
-    R->>R: Analiza parametrów: deal_score i deal_type
-    alt deal_score >= 80 LUB price_error (Krytyczne)
-        par Powiadomienie natychmiastowe
-            R->>TG: sendMessage(format alertu z checklistą)
-        and Rejestracja w Plance
-            R->>PL: POST /api/cards (Kolumna: ALERTY PILNE)
-        end
-    else deal_score w przedziale 50-79 (Średni priorytet)
-        R->>PL: POST /api/cards (Kolumna: DO PRZEJRZENIA)
-    else deal_score < 50
-        R->>R: Zrzut do logu audytowego (Skip)
+R -> R : Analiza parametrów: deal_score i deal_type
+alt deal_score >= 80 LUB price_error (Krytyczne)
+    par Powiadomienie natychmiastowe
+        R -> TG : sendMessage(format alertu z checklistą)
+    else Rejestracja w Plance
+        R -> PL : POST /api/cards (Kolumna: ALERTY PILNE)
     end
+else deal_score w przedziale 50-79 (Średni priorytet)
+    R -> PL : POST /api/cards (Kolumna: DO PRZEJRZENIA)
+else deal_score < 50
+    R -> R : Zrzut do logu audytowego (Skip)
+end
+@enduml
 ```
 

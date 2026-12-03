@@ -72,26 +72,27 @@ Uzasadnienie: Najbardziej wydajna i niezawodna metoda eliminacji powtórzeń, ca
 
 ---
 
-## 6. Diagram Sekwencji Normalizacji i Deduplikacji (Mermaid)
+## 6. Diagram Sekwencji Normalizacji i Deduplikacji (PlantUML)
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant RSS as Źródło (Pepper / Reddit)
-    participant C as Węzeł Code (Normalizator)
-    participant Store as Rejestr Hashy (Storage)
-    participant LLM as Mikro-proces B (LLM)
+```plantuml
+@startuml
+autonumber
+participant "Źródło (Pepper / Reddit)" as RSS
+participant "Węzeł Code (Normalizator)" as C
+participant "Rejestr Hashy (Storage)" as Store
+participant "Mikro-proces B (LLM)" as LLM
 
-    RSS->>C: Surowy rekord (Title, Link z UTM, Opis)
-    Note over C: Oczyszczenie URL: usunięcie utm_*, ref, fragmentów<br/>Hash = sha256(canonical_url)
-    C->>Store: Czy Hash istnieje w bazie?
-    alt Hash istnieje (Duplikat)
-        Store-->>C: Znaleziono (TRUE)
-        C->>C: Odrzuć rekord (Stop)
-    else Hash nie istnieje (Nowa okazja)
-        Store-->>C: Brak rekordu (FALSE)
-        C->>Store: Zapisz Hash do rejestru
-        C->>LLM: Przekaż oczyszczoną okazję do ewaluacji
-    end
+RSS -> C : Surowy rekord (Title, Link z UTM, Opis)
+note over C : Oczyszczenie URL: usunięcie utm_*, ref, fragmentów\nHash = sha256(canonical_url)
+C -> Store : Czy Hash istnieje w bazie?
+alt Hash istnieje (Duplikat)
+    Store --> C : Znaleziono (TRUE)
+    C -> C : Odrzuć rekord (Stop)
+else Hash nie istnieje (Nowa okazja)
+    Store --> C : Brak rekordu (FALSE)
+    C -> Store : Zapisz Hash do rejestru
+    C -> LLM : Przekaż oczyszczoną okazję do ewaluacji
+end
+@enduml
 ```
 

@@ -71,36 +71,35 @@ Uzasadnienie: Rozwiązanie gwarantuje, że chwilowa niedostępność zewnętrzne
 
 ---
 
-## 6. Diagram Architektury Przepływu (Mermaid)
+## 6. Diagram Architektury Przepływu (PlantUML)
 
-```mermaid
-flowchart TD
-    subgraph P1["Mikro-proces A: Ingestion & Deduplication"]
-        T1["Cron Trigger (co 5 min)"] --> S1["Pobranie Pepper, MyDealz, HUKD, Reddit"]
-        S1 --> S2["Normalizacja URL & Wykrycie źródła"]
-        S2 --> S3{"Czy hash SHA-256 w PostgreSQL?"}
-        S3 -->|Duplikat (ON CONFLICT)| S4["Zignoruj (DO NOTHING)"]
-        S3 -->|Nowy rekord| S5["Zapis do PostgreSQL (Status: NEW)"]
-    end
+```plantuml
+@startuml
+top to bottom direction
 
-    subgraph P2["Mikro-proces B: Context Hydration & LLM Eval (Queue Drain Loop)"]
-        T2["Schedule / Webhook Trigger"] --> H0["Pobranie partii rekordów: status='NEW'"]
-        H0 --> H1{"Czy są nowe rekordy?"}
-        H1 -->|TAK| H2["Pobranie treści i przygotowanie promptu"]
-        H2 --> H3["Lokalny LLM (LM Studio Qwen 2.5)"]
-        H3 --> H4["Walidacja schematu JSON (deal_score, deal_type)"]
-        H4 --> H5["Aktualizacja w PostgreSQL: status='EVALUATED'"]
-        H5 -.->|Pętla do wyczerpania kolejki| H0
-        H1 -->|NIE| H_End(["Koniec Oceny (Pula pusta)"])
-    end
+package "Mikro-proces A: Ingestion & Deduplication" {
+  [Cron Trigger (co 5 min)] --> [Pobranie Pepper, MyDealz, HUKD, Reddit] : start
+  [Pobranie Pepper, MyDealz, HUKD, Reddit] --> [Normalizacja URL & Wykrycie źródła] : wpisy
+  [Normalizacja URL & Wykrycie źródła] --> [Zignoruj (DO NOTHING)] : duplikat SHA-256
+  [Normalizacja URL & Wykrycie źródła] --> [Zapis do PostgreSQL (Status: NEW)] : nowy rekord
+}
 
-    subgraph P3["Mikro-proces C: Notification & Action Router"]
-        T3["Trigger / Cron"] --> R0["Pobranie rekordów status='EVALUATED'"]
-        R0 --> R1{"Ocena: deal_score i deal_type"}
-        R1 -->|Score >= 80 LUB price_error| N1["Telegram Push Alert"]
-        R1 -->|Score >= 80 LUB price_error| N2["Karta w Plance (Kolumna: Krytyczne)"]
-        R1 -->|Score 50-79| N3["Karta w Plance (Kolumna: Do Przejrzenia)"]
-        R1 -->|Score < 50| N4["Oznaczenie IGNORED w PostgreSQL"]
-    end
+package "Mikro-proces B: Context Hydration & LLM Eval" {
+  [Schedule / Webhook Trigger] --> [Pobranie partii rekordów: status='NEW'] : start
+  [Pobranie partii rekordów: status='NEW'] --> [Pobranie treści i przygotowanie promptu] : są rekordy
+  [Pobranie treści i przygotowanie promptu] --> [Lokalny LLM (LM Studio Qwen 2.5)] : prompt
+  [Lokalny LLM (LM Studio Qwen 2.5)] --> [Walidacja schematu JSON] : odpowiedź
+  [Walidacja schematu JSON] --> [Aktualizacja w PostgreSQL: status='EVALUATED'] : zapis
+  [Aktualizacja w PostgreSQL: status='EVALUATED'] ..> [Pobranie partii rekordów: status='NEW'] : pętla kolejki
+}
+
+package "Mikro-proces C: Notification & Action Router" {
+  [Trigger / Cron] --> [Pobranie rekordów status='EVALUATED'] : start
+  [Pobranie rekordów status='EVALUATED'] --> [Telegram Push Alert] : Score >= 80 lub price_error
+  [Pobranie rekordów status='EVALUATED'] --> [Karta w Plance (Krytyczne)] : Score >= 80 lub price_error
+  [Pobranie rekordów status='EVALUATED'] --> [Karta w Plance (Do Przejrzenia)] : Score 50-79
+  [Pobranie rekordów status='EVALUATED'] --> [Oznaczenie IGNORED w PostgreSQL] : Score < 50
+}
+@enduml
 ```
 

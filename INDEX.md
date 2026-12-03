@@ -1,7 +1,7 @@
 ﻿# Centralny Rejestr Wiedzy i Sledzenia Powiazan (INDEX.md)
 
 *Raport generowany dynamicznie przez tools/indexer/build-index.ps1.*
-*Ostatnia aktualizacja: 2026-12-03 10:13:19*
+*Ostatnia aktualizacja: 2026-12-03 10:13:29*
 
 ---
 

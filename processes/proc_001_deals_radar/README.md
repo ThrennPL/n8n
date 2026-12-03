@@ -28,46 +28,43 @@ Ręczne przeszukiwanie forów i agregatorów w poszukiwaniu rzadkich okazji tech
 
 Proces składa się z 5 niezależnych mikroprocesów połączonych wspólnym stanem w bazie PostgreSQL:
 
-```mermaid
-flowchart TD
-    subgraph PasA["Workflow A: Ingestion & Pre-Filter"]
-        A_Fast([⏱️ Cron Szybki: co 15 min]) --> A_FeedsFast["Feedy Szybkie: Pepper (Elektronika, Komputery, Oprogramowanie, Gry), MyDealz, Reddit PC, Łowcy Gier"]
-        A_Slow([⏱️ Cron Spokojny: co 60 min]) --> A_FeedsSlow["Feedy Spokojne: Reddit Homelab, Product Hunt, Hacker News"]
-        A_FeedsFast --> A_Pre["Pre-Filter Heurystyczny & SHA-256 Hash"]
-        A_FeedsSlow --> A_Pre
-        A_Pre -->|Szum / Wykluczenia| A_Noise[("PostgreSQL: status IGNORED (0 ms GPU)")]
-        A_Pre -->|Kandydat do oceny| A_New[("PostgreSQL: status NEW")]
-    end
+```plantuml
+@startuml
+top to bottom direction
 
-    subgraph PasB["Workflow B: Evaluator (Single-Session LM Studio)"]
-        B_Trig([Schedule / Drainer / Webhook]) --> B1["Pobranie partii LIMIT 25 (Status: NEW)"]
-        B1 --> B2["Pętla 1-by-1 (splitInBatches: 1)"]
-        B2 --> B3["Inferencja LLM: google/gemma-4-e4b (15s/rekord)"]
-        B3 --> B4["Walidacja JSON Schema & Guardrails"]
-        B4 --> B5[("PostgreSQL: Zapis statusu EVALUATED")]
-        B5 -.->|Następna oferta w partii| B2
-    end
+package "Workflow A: Ingestion & Pre-Filter" {
+  [Cron Szybki: co 15 min] --> [Feedy Szybkie] : pobranie
+  [Cron Spokojny: co 60 min] --> [Feedy Spokojne] : pobranie
+  [Feedy Szybkie] --> [Pre-Filter Heurystyczny & SHA-256] : wpisy
+  [Feedy Spokojne] --> [Pre-Filter Heurystyczny & SHA-256] : wpisy
+  [Pre-Filter Heurystyczny & SHA-256] --> [PostgreSQL: IGNORED] : szum (0 ms GPU)
+  [Pre-Filter Heurystyczny & SHA-256] --> [PostgreSQL: NEW] : kandydat
+}
 
-    subgraph PasC["Workflow C: Dynamic Notification Router"]
-        C_Trig([Webhook / Drainer]) --> C1["Odczyt CATEGORIES_CONFIG z bazy"]
-        C1 --> C2{"Kwalifikacja do Alertu"}
-        C2 -->|Score >= próg ORAZ telegram_enabled<br/>LUB price_error = true| C3["🚨 Push Alert Telegram (Mark NOTIFIED)"]
-        C2 -->|Poniżej progu LUB wyłączone| C4["📋 Oznaczenie NOTIFIED / Archiwum"]
-    end
+package "Workflow B: Evaluator (LM Studio)" {
+  [Schedule / Drainer / Webhook] --> [Pobranie partii LIMIT 25 (NEW)] : start
+  [Pobranie partii LIMIT 25 (NEW)] --> [Pętla 1-by-1: google/gemma-4-e4b] : oferty
+  [Pętla 1-by-1: google/gemma-4-e4b] --> [Walidacja JSON Schema & Guardrails] : odpowiedź
+  [Walidacja JSON Schema & Guardrails] --> [PostgreSQL: EVALUATED] : zapis
+  [PostgreSQL: EVALUATED] ..> [Pętla 1-by-1: google/gemma-4-e4b] : następna oferta
+}
 
-    subgraph PasD["Workflow D: Queue Drainer"]
-        D_Trig([Cron: co 30 min]) --> D1["Kontrolowana pętla rozładowywania NEW"]
-        D1 -->|Wywołanie Webhook| B_Trig
-        D1 -->|Po rozładowaniu| C_Trig
-    end
+package "Workflow C: Dynamic Notification Router" {
+  [Webhook / Drainer (C)] --> [Odczyt CATEGORIES_CONFIG] : start
+  [Odczyt CATEGORIES_CONFIG] --> [Push Alert Telegram (NOTIFIED)] : Score >= próg lub price_error
+  [Odczyt CATEGORIES_CONFIG] --> [Archiwum (NOTIFIED)] : poniżej progu / wyłączone
+}
 
-    subgraph PasE["Workflow E: Cleanup & Retention"]
-        E_Trig([Cron: codziennie 03:00]) --> E1["Purge IGNORED / Score < 50 starszych niż 7 dni"]
-        E1 --> E2["Purge NOTIFIED starszych niż 30 dni"]
-    end
+package "Workflow D & E: Drainer i Retencja" {
+  [Cron: co 30 min] --> [Kontrolowana pętla Drainer] : start
+  [Kontrolowana pętla Drainer] ..> [Schedule / Drainer / Webhook] : wywołanie B
+  [Kontrolowana pętla Drainer] ..> [Webhook / Drainer (C)] : po rozładowaniu NEW
+  [Cron: 03:00] --> [Purge 7d IGNORED / 30d NOTIFIED] : retencja
+}
 
-    A_New -.->|Kolejka NEW| B1
-    B5 -.->|Kolejka EVALUATED| C1
+[PostgreSQL: NEW] ..> [Pobranie partii LIMIT 25 (NEW)] : kolejka NEW
+[PostgreSQL: EVALUATED] ..> [Odczyt CATEGORIES_CONFIG] : kolejka EVALUATED
+@enduml
 ```
 
 ---

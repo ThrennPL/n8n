@@ -30,55 +30,72 @@ risks: []
 
 ---
 
-## 1. Diagram Przepływu i Ułożenia Kroków (Workflow Flowchart)
+## 1. Indeks kroków i diagram przepływu
 
-```mermaid
-flowchart TD
-    subgraph PasA["Workflow A: Ingestia, Dwutorowe Interwały & Pre-Filter"]
-        A_Fast([⏱️ Cron Szybki: co 15 min]) --> A1_Fast["Pobranie Feedów Szybkich: Pepper (Elektronika, Komputery, Oprogramowanie, Gry), MyDealz, Reddit PC, Łowcy Gier"]
-        A_Slow([⏱️ Cron Spokojny: co 60 min]) --> A1_Slow["Pobranie Feedów Spokojnych: Reddit Homelab, Product Hunt, Hacker News"]
-        A1_Fast --> A2["A.2 Normalizacja Linków, Heurystyczny Pre-Filter Wykluczeń i SHA-256"]
-        A1_Slow --> A2
-        A2 -->|Szum wykluczony| A_Noise[("PostgreSQL: status IGNORED (0 ms GPU)")]
-        A2 -->|Kandydat do oceny| A3["A.3 Zapis do PostgreSQL: status NEW (ON CONFLICT DO NOTHING)"]
-        A3 --> A_End([Koniec Ingestii])
-    end
+### Indeks kroków
 
-    subgraph PasB["Workflow B: Ocena & Ekstrakcja LLM (Single-Session LM Studio)"]
-        B_Trig([Schedule / Drainer / Webhook]) --> B1["B.1 Pobranie Partii LIMIT 25 (Status: NEW)"]
-        B1 -->|Są rekordy NEW| B2["B.2 Sekwencyjna Inferencja Gemma 4 E4B (1 sesja, 1-by-1)"]
-        B2 --> B3["B.3 Aktualizacja Rekordu w PostgreSQL (Status EVALUATED)"]
-        B3 -.->|Następny w partii 25| B2
-        B3 --> B_End([Koniec Partii: Zwrócenie Podsumowania])
-    end
+| ID (link) | Krok | Pas | Stan |
+|---|---|---|---|
+| [A.1](#a1) | Pobranie Feedów RSS i JSON (Dwutorowo) | A | (D) 3, (P) 2, (?) 0, DEC otwarte 0 |
+| [A.2](#a2) | Normalizacja Linków, Heurystyczny Pre-Filter i Hash SHA-256 | A | (D) 4, (P) 1, (?) 0, DEC otwarte 0 |
+| [A.3](#a3) | Zapis do PostgreSQL: INSERT ON CONFLICT DO NOTHING | A | (D) 4, (P) 0, (?) 0, DEC otwarte 0 |
+| [B.1](#b1) | Pobranie Partii Rekordów ze Statusem NEW | B | (D) 5, (P) 0, (?) 0, DEC otwarte 0 |
+| [B.2](#b2) | Sekwencyjna Inferencja LLM (Google Gemma 4 E4B) | B | (D) 5, (P) 0, (?) 0, DEC otwarte 0 |
+| [B.3](#b3) | Aktualizacja Rekordu w PostgreSQL (Status EVALUATED) | B | (D) 4, (P) 0, (?) 0, DEC otwarte 0 |
+| [C.1](#c1) | Kwalifikacja Oferty wg Reguł i Progów Kategorii | C | (D) 3, (P) 2, (?) 0, DEC otwarte 0 |
+| [C.2](#c2) | Wysłanie Alertu Push Telegram | C | (D) 4, (P) 0, (?) 0, DEC otwarte 0 |
+| [C.3](#c3) | Oznaczenie Rekordu w PostgreSQL (Status NOTIFIED) | C | (D) 4, (P) 0, (?) 0, DEC otwarte 0 |
+| [D.1](#d1) | Kontrolowana Pętla Opróżniania Kolejki (Workflow D) | D | (D) 4, (P) 1, (?) 0, DEC otwarte 0 |
+| [E.1](#e1) | Czyszczenie Retencyjne Ofert Zignorowanych i Przedawnionych (Workflow E) | E | (D) 4, (P) 0, (?) 0, DEC otwarte 0 |
 
-    subgraph PasC["Workflow C: Dynamiczny Router Powiadomień"]
-        C_Trig([Webhook / Drainer]) --> C1["C.1 Kwalifikacja Oferty wg CATEGORIES_CONFIG z bazy"]
-        C1 -->|Score >= próg LUB price_error| C2["C.2 Wysłanie Alertu Push Telegram"]
-        C1 -->|Poniżej progu LUB wyłączone| C3["C.3 Rejestracja w Bazie (Status: NOTIFIED)"]
-        C2 --> C4["C.4 Aktualizacja telegram_sent = true"]
-        C3 --> C_End([Koniec Routingu])
-        C4 --> C_End
-    end
+---
 
-    subgraph PasD["Workflow D: Queue Drainer"]
-        D_Trig([⏱️ Cron: co 30 min]) --> D1["D.1 Kontrolowana pętla wywołująca Workflow B (Timeout: 600s)"]
-        D1 -->|Po rozładowaniu NEW| D2["D.2 Wywołanie Workflow C (Router)"]
-    end
+### Diagram Przepływu i Ułożenia Kroków (PlantUML)
 
-    subgraph PasE["Workflow E: Cleanup & Retention"]
-        E_Trig([⏱️ Cron: codziennie 03:00]) --> E1["E.1 Usunięcie IGNORED / Score < 50 starszych niż 7 dni"]
-        E1 --> E2["E.2 Usunięcie NOTIFIED starszych niż 30 dni"]
-    end
+```plantuml
+@startuml
+top to bottom direction
 
-    A3 -.->|Nowe rekordy 'NEW'| B1
-    B3 -.->|Rekordy 'EVALUATED'| C1
+package "Workflow A: Ingestia i Pre-Filter" {
+  [Cron Szybki (15 min)] --> [A.1 Feedy Szybkie] : wyzwalacz
+  [Cron Spokojny (60 min)] --> [A.1 Feedy Spokojne] : wyzwalacz
+  [A.1 Feedy Szybkie] --> [A.2 Normalizacja, Pre-Filter, SHA-256] : surowe wpisy
+  [A.1 Feedy Spokojne] --> [A.2 Normalizacja, Pre-Filter, SHA-256] : surowe wpisy
+  [A.2 Normalizacja, Pre-Filter, SHA-256] --> [PostgreSQL: IGNORED] : szum wykluczony (0 ms GPU)
+  [A.2 Normalizacja, Pre-Filter, SHA-256] --> [A.3 Zapis NEW (ON CONFLICT DO NOTHING)] : kandydat
+}
+
+package "Workflow B: Ocena LLM (Single-Session LM Studio)" {
+  [Schedule / Drainer / Webhook] --> [B.1 Pobranie partii LIMIT 25 (NEW)] : start partii
+  [B.1 Pobranie partii LIMIT 25 (NEW)] --> [B.2 Sekwencyjna inferencja Gemma 4 E4B] : rekordy NEW
+  [B.2 Sekwencyjna inferencja Gemma 4 E4B] --> [B.3 Zapis statusu EVALUATED] : wynik JSON
+  [B.3 Zapis statusu EVALUATED] ..> [B.2 Sekwencyjna inferencja Gemma 4 E4B] : następny w partii
+}
+
+package "Workflow C: Dynamiczny Router Powiadomień" {
+  [Webhook / Drainer] --> [C.1 Kwalifikacja wg CATEGORIES_CONFIG] : rekordy EVALUATED
+  [C.1 Kwalifikacja wg CATEGORIES_CONFIG] --> [C.2 Alert Push Telegram] : Score >= próg lub price_error
+  [C.1 Kwalifikacja wg CATEGORIES_CONFIG] --> [C.3 Zapis statusu NOTIFIED] : poniżej progu / wyłączone
+  [C.2 Alert Push Telegram] --> [C.3 Zapis statusu NOTIFIED] : telegram_sent = true
+}
+
+package "Workflow D & E: Drainer i Retencja" {
+  [Cron (co 30 min)] --> [D.1 Pętla opróżniania kolejki (600s)] : uruchomienie
+  [D.1 Pętla opróżniania kolejki (600s)] ..> [B.1 Pobranie partii LIMIT 25 (NEW)] : wywołanie B
+  [D.1 Pętla opróżniania kolejki (600s)] ..> [C.1 Kwalifikacja wg CATEGORIES_CONFIG] : po rozładowaniu NEW
+  [Cron (03:00)] --> [E.1 Retencja (7d IGNORED / 30d NOTIFIED)] : czyszczenie
+}
+
+[A.3 Zapis NEW (ON CONFLICT DO NOTHING)] ..> [B.1 Pobranie partii LIMIT 25 (NEW)] : kolejka NEW
+[B.3 Zapis statusu EVALUATED] ..> [C.1 Kwalifikacja wg CATEGORIES_CONFIG] : kolejka EVALUATED
+@enduml
 ```
 
 ---
 
 ## 2. Specyfikacja Kroków Pasa A: Ingestia, Dwutorowe Interwały i Pre-Filter
 
+<a id="a1"></a>
 ### A.1 Pobranie Feedów RSS i JSON (Dwutorowo)
 
 | Pole | Treść i Wymagania |
@@ -96,6 +113,7 @@ flowchart TD
 
 ---
 
+<a id="a2"></a>
 ### A.2 Normalizacja Linków, Heurystyczny Pre-Filter i Hash SHA-256
 
 | Pole | Treść i Wymagania |
@@ -113,6 +131,7 @@ flowchart TD
 
 ---
 
+<a id="a3"></a>
 ### A.3 Zapis do PostgreSQL: INSERT ON CONFLICT DO NOTHING
 
 | Pole | Treść i Wymagania |
@@ -132,6 +151,7 @@ flowchart TD
 
 ## 3. Specyfikacja Kroków Pasa B: Ocena i Ekstrakcja LLM
 
+<a id="b1"></a>
 ### B.1 Pobranie Partii Rekordów ze Statusem NEW
 
 | Pole | Treść i Wymagania |
@@ -149,6 +169,7 @@ flowchart TD
 
 ---
 
+<a id="b2"></a>
 ### B.2 Sekwencyjna Inferencja LLM (Google Gemma 4 E4B)
 
 | Pole | Treść i Wymagania |
@@ -166,6 +187,7 @@ flowchart TD
 
 ---
 
+<a id="b3"></a>
 ### B.3 Aktualizacja Rekordu w PostgreSQL (Status EVALUATED)
 
 | Pole | Treść i Wymagania |
@@ -185,6 +207,7 @@ flowchart TD
 
 ## 4. Specyfikacja Kroków Pasa C: Router Powiadomień
 
+<a id="c1"></a>
 ### C.1 Kwalifikacja Oferty wg Reguł i Progów Kategorii
 
 | Pole | Treść i Wymagania |
@@ -202,6 +225,7 @@ flowchart TD
 
 ---
 
+<a id="c2"></a>
 ### C.2 Wysłanie Alertu Push Telegram
 
 | Pole | Treść i Wymagania |
@@ -219,6 +243,7 @@ flowchart TD
 
 ---
 
+<a id="c3"></a>
 ### C.3 Oznaczenie Rekordu w PostgreSQL (Status NOTIFIED)
 
 | Pole | Treść i Wymagania |
@@ -238,6 +263,7 @@ flowchart TD
 
 ## 5. Specyfikacja Kroków Pasa D i E: Queue Drainer i Cleanup
 
+<a id="d1"></a>
 ### D.1 Kontrolowana Pętla Opróżniania Kolejki (Workflow D)
 
 | Pole | Treść i Wymagania |
@@ -255,6 +281,7 @@ flowchart TD
 
 ---
 
+<a id="e1"></a>
 ### E.1 Czyszczenie Retencyjne Ofert Zignorowanych i Przedawnionych (Workflow E)
 
 | Pole | Treść i Wymagania |

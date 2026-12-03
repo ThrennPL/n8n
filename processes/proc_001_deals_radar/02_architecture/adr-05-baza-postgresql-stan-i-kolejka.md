@@ -100,50 +100,51 @@ CREATE INDEX idx_deals_score ON deals(deal_score);
 
 ---
 
-## 6. Diagram Architektury Przepływu Danych w Bazie (Mermaid)
+## 6. Diagram Architektury Przepływu Danych w Bazie (PlantUML)
 
-```mermaid
-flowchart TD
-    subgraph S["Źródła Zewnętrzne"]
-        P["Pepper.pl RSS"]
-        M["MyDealz.de RSS"]
-        H["HotUKDeals RSS"]
-        R["Reddit RSS"]
-    end
+```plantuml
+@startuml
+top to bottom direction
 
-    subgraph A["Mikro-proces A: Ingestia"]
-        A1["Pobranie i Normalizacja URL"]
-        A2["Natywne wyliczenie SHA-256 w SQL"]
-    end
+package "Źródła Zewnętrzne" {
+  [Pepper.pl RSS]
+  [MyDealz.de RSS]
+  [HotUKDeals RSS]
+  [Reddit RSS]
+}
 
-    subgraph DB["PostgreSQL: Tabela 'deals'"]
-        T_NEW[("Status: NEW<br><i>(Nowe, nieocenione)</i>")]
-        T_EVAL[("Status: EVALUATED<br><i>(Ocenione przez LLM)</i>")]
-        T_NOTIF[("Status: NOTIFIED<br><i>(Wysłany alert / Planka)</i>")]
-        T_IGN[("Status: IGNORED<br><i>(Score < 50)</i>")]
-    end
+package "Mikro-proces A: Ingestia" {
+  [Pobranie i Normalizacja URL] --> [Natywne wyliczenie SHA-256 w SQL] : url
+}
 
-    subgraph B["Mikro-proces B: Ocena LLM (Queue Drain Loop)"]
-        B1["LM Studio: Qwen 2.5 (40k ctx)"]
-        B2["Ekstrakcja JSON & Deal Score"]
-    end
+database "PostgreSQL: Tabela 'deals'" {
+  [Status: NEW]
+  [Status: EVALUATED]
+  [Status: NOTIFIED]
+  [Status: IGNORED (Score < 50)]
+}
 
-    subgraph C["Mikro-proces C: Router Powiadomień"]
-        C1{"deal_score >= 80 LUB price_error?"}
-        C2["Telegram Push + Planka Alerty"]
-        C3["Digest Planka (50-79)"]
-    end
+package "Mikro-proces B: Ocena LLM" {
+  [LM Studio: Qwen 2.5 (40k ctx)] --> [Ekstrakcja JSON & Deal Score] : wynik
+}
 
-    S --> A1 --> A2
-    A2 -->|INSERT ON CONFLICT DO NOTHING| T_NEW
-    T_NEW -->|SELECT status='NEW' LIMIT 5| B1 --> B2
-    B2 -->|UPDATE status='EVALUATED'| T_EVAL
-    B2 -.->|Pętla aż do wyczerpania NEW| T_NEW
-    T_EVAL -->|SELECT status='EVALUATED'| C1
-    C1 -->|TAK| C2
-    C1 -->|50-79| C3
-    C1 -->|< 50| T_IGN
-    C2 -->|UPDATE status='NOTIFIED'| T_NOTIF
-    C3 -->|UPDATE status='NOTIFIED'| T_NOTIF
+package "Mikro-proces C: Router Powiadomień" {
+  [Kwalifikacja deal_score] --> [Telegram Push + Planka Alerty] : >= 80 lub price_error
+  [Kwalifikacja deal_score] --> [Digest Planka (50-79)] : 50-79
+}
+
+[Pepper.pl RSS] --> [Pobranie i Normalizacja URL] : RSS
+[MyDealz.de RSS] --> [Pobranie i Normalizacja URL] : RSS
+[HotUKDeals RSS] --> [Pobranie i Normalizacja URL] : RSS
+[Reddit RSS] --> [Pobranie i Normalizacja URL] : RSS
+[Natywne wyliczenie SHA-256 w SQL] --> [Status: NEW] : INSERT ON CONFLICT DO NOTHING
+[Status: NEW] --> [LM Studio: Qwen 2.5 (40k ctx)] : SELECT status='NEW' LIMIT 5
+[Ekstrakcja JSON & Deal Score] --> [Status: EVALUATED] : UPDATE status='EVALUATED'
+[Ekstrakcja JSON & Deal Score] ..> [Status: NEW] : pętla aż do wyczerpania NEW
+[Status: EVALUATED] --> [Kwalifikacja deal_score] : SELECT status='EVALUATED'
+[Kwalifikacja deal_score] --> [Status: IGNORED (Score < 50)] : < 50
+[Telegram Push + Planka Alerty] --> [Status: NOTIFIED] : UPDATE status='NOTIFIED'
+[Digest Planka (50-79)] --> [Status: NOTIFIED] : UPDATE status='NOTIFIED'
+@enduml
 ```
 

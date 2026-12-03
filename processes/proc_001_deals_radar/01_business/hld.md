@@ -114,18 +114,32 @@ Zautomatyzowane pozyskiwanie z wyselekcjonowanych źródeł, natychmiastowy heur
 
 ## 6. Diagram Przebiegu Biznesowego (High-Level Process Flow)
 
-```mermaid
-flowchart TD
-    A1["Kanały Szybkie (co 15 min)<br><i>Pepper Elektronika, Komputery, Oprogramowanie, Gry, Łowcy Gier, MyDealz, buildapcsales</i>"] --> B["Ingestia i Normalizacja URL (Workflow A)"]
-    A2["Kanały Spokojne (co 60 min)<br><i>Reddit homelabsales, Product Hunt Tech, Hacker News Show HN</i>"] --> B
-    B --> C{"Heurystyczny Pre-Filter<br><i>(Czarna lista słów kluczowych)</i>"}
-    C -->|Trafienie w wykluczenie| D["Zapis do bazy jako IGNORED<br><i>(0 ms, ominięcie GPU)</i>"]
-    C -->|Czysty kandydat technologiczny| E["Zapis do bazy jako NEW<br><i>(Kolejka do analizy AI)</i>"]
-    E --> F["Ewaluacja LLM Gemma 4 E4B (Workflow B)<br><i>(Scoring 1-100, ekstrakcja, JSON)</i>"]
-    F --> G{"Routing Powiadomień (Workflow C)"}
-    G -->|Błąd cenowy LUB Score >= Progu| H["Natychmiastowy Alert Telegram + Karta Planka"]
-    G -->|Score 50 - 79| I["Zadanie Zbiorcze w Plance"]
-    G -->|Score < 50| J["Status IGNORED (Log audytowy)"]
+```plantuml
+@startuml
+top to bottom direction
+start
+if (Źródło kanału) then (Kanały Szybkie: co 15 min)
+  :Pepper, MyDealz, Łowcy Gier, buildapcsales;
+else (Kanały Spokojne: co 60 min)
+  :Reddit homelabsales, Product Hunt, Hacker News;
+endif
+:Ingestia i Normalizacja URL (Workflow A);
+if (Heurystyczny Pre-Filter?) then (Trafienie w wykluczenie)
+  :Zapis do bazy jako IGNORED (0 ms GPU);
+  stop
+else (Czysty kandydat technologiczny)
+  :Zapis do bazy jako NEW (kolejka AI);
+  :Ewaluacja LLM Gemma 4 E4B (Workflow B);
+  if (Routing Powiadomień - Workflow C) then (Błąd cenowy lub Score >= Progu)
+    :Natychmiastowy Alert Telegram + Karta Planka;
+  elseif (Score 50 - 79)
+    :Zadanie Zbiorcze w Plance;
+  else (Score < 50)
+    :Status IGNORED (Log audytowy);
+  endif
+  stop
+endif
+@enduml
 ```
 
 ---

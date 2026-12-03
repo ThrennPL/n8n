@@ -83,23 +83,24 @@ Ponadto:
 
 ---
 
-## 6. Diagram Sekwencji Ewaluacji LLM z Fallbackiem (Mermaid)
+## 6. Diagram Sekwencji Ewaluacji LLM z Fallbackiem (PlantUML)
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant W as Worker n8n (Workflow B)
-    participant LM as LM Studio (Gemma 4 E4B, Host: 1234)
-    participant Cloud as Gemini Flash / OpenAI
+```plantuml
+@startuml
+autonumber
+participant "Worker n8n (Workflow B)" as W
+participant "LM Studio (Gemma 4 E4B, Host: 1234)" as LM
+participant "Gemini Flash / OpenAI" as Cloud
 
-    W->>W: Filtruj treść posta i top 20 komentarzy (< 7k tokenów)
-    W->>LM: POST /v1/chat/completions (Gemma 4 E4B, temp=0, ctx=40k)
-    alt LM Studio dostępne (Success)
-        LM-->>W: JSON ze scoringiem i kategorią
-    else Timeout / Błąd połączenia (Fallback)
-        Note over W: Przełączenie na model chmurowy
-        W->>Cloud: POST /v1/chat/completions (Gemini / GPT-4o-mini)
-        Cloud-->>W: JSON ze scoringiem i kategorią
-    end
-    W->>W: Walidacja zgodności ze schematem deal_extracted
+W -> W : Filtruj treść posta i top 20 komentarzy (< 7k tokenów)
+W -> LM : POST /v1/chat/completions (Gemma 4 E4B, temp=0, ctx=40k)
+alt LM Studio dostępne (Success)
+    LM --> W : JSON ze scoringiem i kategorią
+else Timeout / Błąd połączenia (Fallback)
+    note over W : Przełączenie na model chmurowy
+    W -> Cloud : POST /v1/chat/completions (Gemini / GPT-4o-mini)
+    Cloud --> W : JSON ze scoringiem i kategorią
+end
+W -> W : Walidacja zgodności ze schematem deal_extracted
+@enduml
 ```
