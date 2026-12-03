@@ -27,6 +27,7 @@ Tradycyjne tworzenie automatyzacji w edytorach No-Code/Low-Code często prowadzi
 Każdy proces biznesowy w repozytorium realizowany jest w ścisłej sekwencji 4 faz. Żadna faza nie może zostać pominięta ani zrealizowana przed formalnym zatwierdzeniem fazy poprzedzającej:
 
 ```plantuml
+
 @startuml
 left to right direction
 
@@ -40,6 +41,7 @@ left to right direction
 [04_development\nWorkflow JSON, SQL, Testy, Runbooki] --> [Bramka 4: Sanitize & Deploy] : run-tests.ps1
 [Bramka 4: Sanitize & Deploy] --> [Wdrożenie Produkcyjne] : 0 naruszeń
 @enduml
+
 ```
 
 | Faza | Zakres i Artefakty | Szablony | Bramka Jakościowa (Quality Gate) |
