@@ -88,28 +88,29 @@ Równocześnie końcowa synteza wydania cotygodniowego wymaga modelu o dużym ok
 
 ## 6. Diagram Sekwencji Przetwarzania AI
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant RSS as RSS Feed Reader
-    participant Code as Węzeł Code (Filtr Daty)
-    participant Qwen as LM Studio (Qwen 2.5 7B)
-    participant PG as PostgreSQL
-    participant Gemini as Google Gemini
-    participant Gmail as Gmail Service
+```plantuml
+@startuml
+autonumber
+participant "RSS Feed Reader" as RSS
+participant "Węzeł Code (Filtr Daty)" as Code
+participant "LM Studio (Qwen 2.5 7B)" as Qwen
+participant "PostgreSQL" as PG
+participant "Google Gemini" as Gemini
+participant "Gmail Service" as Gmail
 
-    Note over RSS,PG: Cykl Dzienne (godz. 15:00)
-    RSS->>Code: Lista nowych wpisów
-    Code->>Code: Odsiew wpisów > 48h
-    Code->>Qwen: Prompt oceny merytorycznej (JSON)
-    Qwen-->>Code: { score: 9, reasoning: "..." }
-    Code->>PG: INSERT INTO newsletter_articles ON CONFLICT DO NOTHING
+note over RSS, PG : Cykl Dzienny (godz. 15:00)
+RSS -> Code : Lista nowych wpisów
+Code -> Code : Odsiew wpisów > 48h
+Code -> Qwen : Prompt oceny merytorycznej (JSON)
+Qwen --> Code : { score: 9, reasoning: "..." }
+Code -> PG : INSERT INTO newsletter_articles ON CONFLICT DO NOTHING
 
-    Note over PG,Gmail: Cykl Tygodniowy (Wydanie)
-    PG->>Gemini: Top 30-40 artykułów (status = APPROVED)
-    Gemini-->>Gemini: Selekcja 20 newsów i synteza Markdown
-    Gemini->>Gmail: Renderowany e-mail HTML
-    Gmail-->>Gmail: Wysłanie do subskrybentów (BCC)
-    Gmail->>PG: UPDATE newsletter_articles SET sent_at = NOW()
+note over PG, Gmail : Cykl Tygodniowy (Wydanie)
+PG -> Gemini : Top 30-40 artykułów (status = APPROVED)
+Gemini --> Gemini : Selekcja 20 newsów i synteza Markdown
+Gemini -> Gmail : Renderowany e-mail HTML
+Gmail --> Gmail : Wysłanie do subskrybentów (BCC)
+Gmail -> PG : UPDATE newsletter_articles SET sent_at = NOW()
+@enduml
 ```
 

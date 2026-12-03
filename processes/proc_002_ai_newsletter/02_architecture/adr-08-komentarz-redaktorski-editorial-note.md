@@ -65,19 +65,20 @@ Wymagania:
 
 ## 5. Architektura Przepływu Danych
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant UI as Portal Operatorski (Live Preview)
-    participant API as Moduł API (routes.js)
-    participant W as Workflow B (n8n Webhook)
-    participant DB as PostgreSQL (newsletter_editions)
+```plantuml
+@startuml
+autonumber
+participant "Portal Operatorski (Live Preview)" as UI
+participant "Moduł API (routes.js)" as API
+participant "Workflow B (n8n Webhook)" as W
+participant "PostgreSQL (newsletter_editions)" as DB
 
-    UI->>API: GET /preview?editorial_note=...
-    API-->>UI: Wyrenderowany HTML z blokiem "Słowo od Redaktora"
-    UI->>API: POST /actions/dispatch { editorial_note, test_mode }
-    API->>W: Webhook Payload: { editorial_note, test_mode }
-    W->>W: Render Email HTML (wstrzyknięcie notatki)
-    W->>DB: INSERT INTO newsletter_editions (..., editorial_note)
+UI -> API : GET /preview?editorial_note=...
+API --> UI : Wyrenderowany HTML z blokiem "Słowo od Redaktora"
+UI -> API : POST /actions/dispatch { editorial_note, test_mode }
+API -> W : Webhook Payload: { editorial_note, test_mode }
+W -> W : Render Email HTML (wstrzyknięcie notatki)
+W -> DB : INSERT INTO newsletter_editions (..., editorial_note)
+@enduml
 ```
 

@@ -28,49 +28,87 @@ Struktura procesu podzielona jest na 3 pasy wykonawcze:
 
 ---
 
-## 1. Diagram Przepływu Kroków (Workflow Flowchart)
+## 1. Indeks kroków i diagram przepływu
 
-```mermaid
-flowchart TD
-    subgraph PasA["Pas A: Dzienne Zbieranie (Workflow A)"]
-        A1["A.1 Schedule Trigger (15:00)"] --> A2["A.2 Fetch Feeds & Taxonomy"]
-        A2 --> A3["A.3 Read RSS & Filter Date"]
-        A3 --> A4["A.4 AI Scoring (Qwen 2.5 7B)"]
-        A4 --> A5["A.5 Ingest to PostgreSQL"]
-    end
+### Indeks kroków
 
-    subgraph PasB["Pas B: Kuracja Operatorska (Dashboard API)"]
-        B1["B.1 List Articles API"] <--> UI["Portal Operatorski UI"]
-        UI <--> B2["B.2 Update Status API"]
-        UI --> B3["B.3 Generate Preview API"]
-        UI <--> B7["B.7 Subscribers API"]
-        UI <--> B8["B.8 Editions Archive API"]
-        UI <--> B9["B.9 Feeds Healthcheck API"]
-        UI <--> B10["B.10 Source Analytics API"]
-        UI <--> B11["B.11 Bulk Status API"]
-    end
+| ID (link) | Krok | Pas | Stan |
+|---|---|---|---|
+| [A.1](#a1) | Schedule Trigger (Wyzwalacz Harmonogramu) | A | Zatwierdzony |
+| [A.2](#a2) | Fetch Feeds & Taxonomy (Pobranie Źródeł i Taksonomii z PostgreSQL) | A | Zatwierdzony |
+| [A.3](#a3) | Read RSS & Filter Date (Pobranie i Filtr Daty) | A | Zatwierdzony |
+| [A.4](#a4) | AI Scoring (Preselekcja Merytoryczna Qwen) | A | Zatwierdzony |
+| [A.5](#a5) | Ingest to PostgreSQL (Atomowy Zapis i Deduplikacja) | A | Zatwierdzony |
+| [B.1](#b1) | List Articles API | B | Zatwierdzony |
+| [B.2](#b2) | Update Status API | B | Zatwierdzony |
+| [B.3](#b3) | Generate Live Preview API | B | Zatwierdzony |
+| [B.4](#b4) | Feeds & Taxonomy Management API | B | Zatwierdzony |
+| [B.5](#b5) | Readiness & Early Dispatch API | B | Zatwierdzony |
+| [B.6](#b6) | Filter Options & Search API | B | Zatwierdzony |
+| [B.7](#b7) | Subscribers Management API | B | Zatwierdzony |
+| [B.8](#b8) | Editions Archive API | B | Zatwierdzony |
+| [B.9](#b9) | Feeds Healthcheck & Validation API | B | Zatwierdzony |
+| [B.10](#b10) | Source Efficiency Analytics API | B | Zatwierdzony |
+| [B.11](#b11) | Bulk Article Status API | B | Zatwierdzony |
+| [C.1](#c1) | Trigger & Fetch Approved Articles | C | Zatwierdzony |
+| [C.2](#c2) | AI Synthesis (Synteza Gemini) | C | Zatwierdzony |
+| [C.3](#c3) | Render HTML Template | C | Zatwierdzony |
+| [C.4](#c4) | Fetch Active Subscribers (PostgreSQL) | C | Zatwierdzony |
+| [C.5](#c5) | Dispatch via Gmail API | C | Zatwierdzony |
+| [C.6](#c6) | Mark Articles SENT in PostgreSQL | C | Zatwierdzony |
 
-    subgraph PasC["Pas C: Tygodniowa Synteza (Workflow B)"]
-        C1["C.1 Trigger & Fetch Approved"] --> C2["C.2 AI Synthesis (Gemini)"]
-        C2 --> C3["C.3 Render HTML Template"]
-        C3 --> C4["C.4 Fetch Active Subscribers (PostgreSQL)"]
-        C4 --> C5["C.5 Dispatch via Gmail API"]
-        C5 --> C6["C.6 Mark Articles SENT in PostgreSQL"]
-    end
+---
 
-    A5 -.->|Zapis| DB[("PostgreSQL: newsletter_articles")]
-    DB -.->|Odczyt| B1
-    B2 -.->|Aktualizacja| DB
-    B7 -.->|Zarządzanie| DBSUB[("PostgreSQL: newsletter_subscribers")]
-    DBSUB -.->|Pobranie BCC| C4
-    DB -.->|Pobranie| C1
-    C6 -.->|Aktualizacja| DB
+### Diagram Przepływu Kroków (PlantUML)
+
+```plantuml
+@startuml
+top to bottom direction
+
+package "Pas A: Dzienne Zbieranie (Workflow A)" {
+  [A.1 Schedule Trigger (15:00)] --> [A.2 Fetch Feeds & Taxonomy] : start
+  [A.2 Fetch Feeds & Taxonomy] --> [A.3 Read RSS & Filter Date] : lista RSS
+  [A.3 Read RSS & Filter Date] --> [A.4 AI Scoring (Qwen 2.5 7B)] : nowe wpisy
+  [A.4 AI Scoring (Qwen 2.5 7B)] --> [A.5 Ingest to PostgreSQL] : ocenione wpisy
+}
+
+package "Pas B: Kuracja Operatorska (Dashboard API)" {
+  [Portal Operatorski UI] <--> [B.1 List Articles API] : lista artykułów
+  [Portal Operatorski UI] <--> [B.2 Update Status API] : zmiana statusu
+  [Portal Operatorski UI] --> [B.3 Generate Preview API] : podgląd HTML
+  [Portal Operatorski UI] <--> [B.7 Subscribers API] : subskrybenci
+  [Portal Operatorski UI] <--> [B.8 Editions Archive API] : archiwum wydań
+  [Portal Operatorski UI] <--> [B.9 Feeds Healthcheck API] : status feedów
+  [Portal Operatorski UI] <--> [B.10 Source Analytics API] : analityka źródeł
+  [Portal Operatorski UI] <--> [B.11 Bulk Status API] : akcje masowe
+}
+
+package "Pas C: Tygodniowa Synteza (Workflow B)" {
+  [C.1 Trigger & Fetch Approved] --> [C.2 AI Synthesis (Gemini)] : zatwierdzone
+  [C.2 AI Synthesis (Gemini)] --> [C.3 Render HTML Template] : sekcje wydania
+  [C.3 Render HTML Template] --> [C.4 Fetch Active Subscribers (PostgreSQL)] : gotowy HTML
+  [C.4 Fetch Active Subscribers (PostgreSQL)] --> [C.5 Dispatch via Gmail API] : odbiorcy BCC
+  [C.5 Dispatch via Gmail API] --> [C.6 Mark Articles SENT in PostgreSQL] : wysłano
+}
+
+database "PostgreSQL: newsletter_articles" as DB
+database "PostgreSQL: newsletter_subscribers" as DBSUB
+
+[A.5 Ingest to PostgreSQL] ..> DB : zapis
+DB ..> [B.1 List Articles API] : odczyt
+[B.2 Update Status API] ..> DB : aktualizacja
+[B.7 Subscribers API] ..> DBSUB : zarządzanie
+DBSUB ..> [C.4 Fetch Active Subscribers (PostgreSQL)] : pobranie BCC
+DB ..> [C.1 Trigger & Fetch Approved] : pobranie
+[C.6 Mark Articles SENT in PostgreSQL] ..> DB : aktualizacja SENT
+@enduml
 ```
 
 ---
 
 ## 2. Specyfikacja Kroków: Pas A (Dzienne Zbieranie)
 
+<a id="a1"></a>
 ### A.1 Schedule Trigger (Wyzwalacz Harmonogramu)
 | Pole | Treść i Wymagania |
 |---|---|
@@ -85,6 +123,7 @@ flowchart TD
 
 ---
 
+<a id="a2"></a>
 ### A.2 Fetch Feeds & Taxonomy (Pobranie Źródeł i Taksonomii z PostgreSQL)
 | Pole | Treść i Wymagania |
 |---|---|
@@ -99,6 +138,7 @@ flowchart TD
 
 ---
 
+<a id="a3"></a>
 ### A.3 Read RSS & Filter Date (Pobranie i Filtr Daty)
 | Pole | Treść i Wymagania |
 |---|---|
@@ -113,6 +153,7 @@ flowchart TD
 
 ---
 
+<a id="a4"></a>
 ### A.4 AI Scoring (Preselekcja Merytoryczna Qwen)
 | Pole | Treść i Wymagania |
 |---|---|
@@ -127,6 +168,7 @@ flowchart TD
 
 ---
 
+<a id="a5"></a>
 ### A.5 Ingest to PostgreSQL (Atomowy Zapis i Deduplikacja)
 | Pole | Treść i Wymagania |
 |---|---|
@@ -143,6 +185,7 @@ flowchart TD
 
 ## 3. Specyfikacja Kroków: Pas B (Kuracja Operatorska w Hubie)
 
+<a id="b1"></a>
 ### B.1 List Articles API
 | Pole | Treść i Wymagania |
 |---|---|
@@ -157,6 +200,7 @@ flowchart TD
 
 ---
 
+<a id="b2"></a>
 ### B.2 Update Status API
 | Pole | Treść i Wymagania |
 |---|---|
@@ -171,6 +215,7 @@ flowchart TD
 
 ---
 
+<a id="b3"></a>
 ### B.3 Generate Live Preview API
 | Pole | Treść i Wymagania |
 |---|---|
@@ -185,6 +230,7 @@ flowchart TD
 
 ---
 
+<a id="b4"></a>
 ### B.4 Feeds & Taxonomy Management API
 | Pole | Treść i Wymagania |
 |---|---|
@@ -199,6 +245,7 @@ flowchart TD
 
 ---
 
+<a id="b5"></a>
 ### B.5 Readiness & Early Dispatch API
 | Pole | Treść i Wymagania |
 |---|---|
@@ -213,6 +260,7 @@ flowchart TD
 
 ---
 
+<a id="b6"></a>
 ### B.6 Filter Options & Search API
 | Pole | Treść i Wymagania |
 |---|---|
@@ -227,6 +275,7 @@ flowchart TD
 
 ---
 
+<a id="b7"></a>
 ### B.7 Subscribers Management API
 | Pole | Treść i Wymagania |
 |---|---|
@@ -241,6 +290,7 @@ flowchart TD
 
 ---
 
+<a id="b8"></a>
 ### B.8 Editions Archive API
 | Pole | Treść i Wymagania |
 |---|---|
@@ -255,6 +305,7 @@ flowchart TD
 
 ---
 
+<a id="b9"></a>
 ### B.9 Feeds Healthcheck & Validation API
 | Pole | Treść i Wymagania |
 |---|---|
@@ -269,6 +320,7 @@ flowchart TD
 
 ---
 
+<a id="b10"></a>
 ### B.10 Source Efficiency Analytics API
 | Pole | Treść i Wymagania |
 |---|---|
@@ -283,6 +335,7 @@ flowchart TD
 
 ---
 
+<a id="b11"></a>
 ### B.11 Bulk Article Status API
 | Pole | Treść i Wymagania |
 |---|---|
@@ -299,6 +352,7 @@ flowchart TD
 
 ## 4. Specyfikacja Kroków: Pas C (Tygodniowa Synteza i Dystrybucja)
 
+<a id="c1"></a>
 ### C.1 Trigger & Fetch Approved Articles
 | Pole | Treść i Wymagania |
 |---|---|
@@ -313,6 +367,7 @@ flowchart TD
 
 ---
 
+<a id="c2"></a>
 ### C.2 AI Synthesis (Synteza Gemini)
 | Pole | Treść i Wymagania |
 |---|---|
@@ -327,6 +382,7 @@ flowchart TD
 
 ---
 
+<a id="c3"></a>
 ### C.3 Render HTML Template
 | Pole | Treść i Wymagania |
 |---|---|
@@ -341,6 +397,7 @@ flowchart TD
 
 ---
 
+<a id="c4"></a>
 ### C.4 Fetch Active Subscribers (PostgreSQL)
 | Pole | Treść i Wymagania |
 |---|---|
@@ -355,6 +412,7 @@ flowchart TD
 
 ---
 
+<a id="c5"></a>
 ### C.5 Dispatch via Gmail API
 | Pole | Treść i Wymagania |
 |---|---|
@@ -369,6 +427,7 @@ flowchart TD
 
 ---
 
+<a id="c6"></a>
 ### C.6 Mark Articles SENT in PostgreSQL
 | Pole | Treść i Wymagania |
 |---|---|

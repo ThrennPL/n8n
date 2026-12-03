@@ -97,30 +97,33 @@ Qdrant zostaje całkowicie wyeliminowany z potoku przetwarzania newslettera. Art
 
 ## 6. Diagram Architektury Danych
 
-```mermaid
-erDiagram
-    newsletter_articles {
-        int id PK
-        string link UK
-        string title
-        text content
-        string feed_name
-        string category
-        int relevance_score
-        text ai_reasoning
-        string status
-        timestamptz published_at
-        timestamptz created_at
-        timestamptz sent_at
-    }
+```plantuml
+@startuml
+entity "newsletter_articles" {
+  * id : int <<PK>>
+  --
+  * link : string <<UK>>
+  title : string
+  content : text
+  feed_name : string
+  category : string
+  relevance_score : int
+  ai_reasoning : text
+  status : string
+  published_at : timestamptz
+  created_at : timestamptz
+  sent_at : timestamptz
+}
 
-    newsletter_editions {
-        int id PK
-        string subject
-        text html_body
-        int articles_count
-        timestamptz sent_at
-        int recipient_count
-    }
+entity "newsletter_editions" {
+  * id : int <<PK>>
+  --
+  subject : string
+  html_body : text
+  articles_count : int
+  sent_at : timestamptz
+  recipient_count : int
+}
+@enduml
 ```
 

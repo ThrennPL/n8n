@@ -81,23 +81,24 @@ CREATE TABLE IF NOT EXISTS newsletter_subscribers (
 
 ## 6. Diagram Sekwencji Dystrybucji
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant UI as Dashboard Hub
-    participant W as Workflow B (Dystrybucja n8n)
-    participant DB as PostgreSQL (deals-postgres)
-    participant G as Gmail API (OAuth2)
+```plantuml
+@startuml
+autonumber
+participant "Dashboard Hub" as UI
+participant "Workflow B (Dystrybucja n8n)" as W
+participant "PostgreSQL (deals-postgres)" as DB
+participant "Gmail API (OAuth2)" as G
 
-    UI->>W: Webhook Trigger (Wydanie / Test)
-    W->>DB: Fetch Approved Articles
-    DB-->>W: Artykuły o statusie APPROVED
-    W->>W: AI Synthesis & Render Email HTML
-    W->>DB: Fetch Active Subscribers (is_active = TRUE)
-    DB-->>W: { bcc_list: "a@a.pl, b@b.pl", recipient_count: 6 }
-    W->>G: Send a message (BCC: bcc_list)
-    G-->>W: Message Sent OK (messageId)
-    W->>DB: Mark Articles SENT & Insert Edition (recipient_count)
-    DB-->>W: Zapisano stan
+UI -> W : Webhook Trigger (Wydanie / Test)
+W -> DB : Fetch Approved Articles
+DB --> W : Artykuły o statusie APPROVED
+W -> W : AI Synthesis & Render Email HTML
+W -> DB : Fetch Active Subscribers (is_active = TRUE)
+DB --> W : { bcc_list: "a@a.pl, b@b.pl", recipient_count: 6 }
+W -> G : Send a message (BCC: bcc_list)
+G --> W : Message Sent OK (messageId)
+W -> DB : Mark Articles SENT & Insert Edition (recipient_count)
+DB --> W : Zapisano stan
+@enduml
 ```
 

@@ -104,24 +104,31 @@ Wdrożenie zautomatyzowanego, dwuetapowego potoku agregacji, preselekcji i synte
 
 ## 6. Diagram Przebiegu Biznesowego (High-Level Process Flow)
 
-```mermaid
-flowchart TD
-    subgraph Dzien["Przebieg Dzienne: Pozyskanie i Selekcja"]
-        A["Arkusz Konfiguracyjny (Feedy i Taksonomia)"] --> B["Pobranie Artykułów RSS"]
-        B --> C["Odsiew Duplikatów URL"]
-        C --> D["Ekonomiczna Ocena Merytoryczna AI (1-10)"]
-        D --> E["Zapis Artykułów z Oceną do Bazy"]
-    end
+```plantuml
+@startuml
+top to bottom direction
 
-    subgraph Tydz["Przebieg Tygodniowy: Kuracja i Wydanie"]
-        E --> F["Panel Operatorski Redaktora (HITL)"]
-        F --> G{"Weryfikacja i Wybór Artykułów"}
-        G -->|Zatwierdzone Score >= 8| H["Synteza Tygodniowa AI (20 artykułów)"]
-        H --> I["Generowanie Szablonu HTML i Podgląd na Żywo"]
-        I --> J{"Decyzja Redaktora o Wysyłce"}
-        J -->|Akceptacja| K["Wysyłka Newslettera do Subskrybentów"]
-        J -->|Wymagana korekta| F
-    end
+partition "Przebieg Dzienny: Pozyskanie i Selekcja" {
+  start
+  :Arkusz / Baza Konfiguracyjna (Feedy i Taksonomia);
+  :Pobranie Artykułów RSS;
+  :Odsiew Duplikatów URL;
+  :Ekonomiczna Ocena Merytoryczna AI (1-10);
+  :Zapis Artykułów z Oceną do Bazy;
+}
+
+partition "Przebieg Tygodniowy: Kuracja i Wydanie" {
+  repeat
+    :Panel Operatorski Redaktora (HITL);
+    if (Weryfikacja i Wybór Artykułów) then (Zatwierdzone Score >= 8)
+      :Synteza Tygodniowa AI (20 artykułów);
+      :Generowanie Szablonu HTML i Podgląd na Żywo;
+    endif
+  repeat while (Decyzja Redaktora o Wysyłce) is (Wymagana korekta) not (Akceptacja)
+  :Wysyłka Newslettera do Subskrybentów;
+  stop
+}
+@enduml
 ```
 
 ---

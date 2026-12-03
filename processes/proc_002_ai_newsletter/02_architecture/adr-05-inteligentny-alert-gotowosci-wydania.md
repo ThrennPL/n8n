@@ -70,22 +70,23 @@ IsReady = (ApprovedCount >= 12) AND (SourcesCount >= 3) AND (CooldownHours >= 48
 
 ## 6. Diagram Sekwencji Decyzyjnej
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant UI as Dashboard Hub
-    participant API as Moduł API (/readiness)
-    participant DB as PostgreSQL
-    participant Operator as Operator (Grzegorz)
-    participant N8N as Workflow B (Dispatch)
+```plantuml
+@startuml
+autonumber
+participant "Dashboard Hub" as UI
+participant "Moduł API (/readiness)" as API
+participant "PostgreSQL" as DB
+participant "Operator (Grzegorz)" as Operator
+participant "Workflow B (Dispatch)" as N8N
 
-    UI->>API: GET /readiness
-    API->>DB: Agregacja APPROVED, źródeł, dat i ostatniego wydania
-    DB-->>API: Statystyki puli
-    API-->>UI: Gotowość 100% + Alerty (Aging, Diversity)
-    UI->>Operator: Wyświetlenie baneru "Rekomendowana wcześniejsza wysyłka"
-    Operator->>UI: Kliknięcie "Wyślij Wydanie Śródtygodniowe"
-    UI->>N8N: POST /webhook/dispatch (test_mode=false)
-    N8N->>DB: UPDATE status='SENT', sent_at=NOW()
+UI -> API : GET /readiness
+API -> DB : Agregacja APPROVED, źródeł, dat i ostatniego wydania
+DB --> API : Statystyki puli
+API --> UI : Gotowość 100% + Alerty (Aging, Diversity)
+UI -> Operator : Wyświetlenie baneru "Rekomendowana wcześniejsza wysyłka"
+Operator -> UI : Kliknięcie "Wyślij Wydanie Śródtygodniowe"
+UI -> N8N : POST /webhook/dispatch (test_mode=false)
+N8N -> DB : UPDATE status='SENT', sent_at=NOW()
+@enduml
 ```
 

@@ -67,19 +67,20 @@ Wszystkie 10 kategorii wraz ze szczegółowymi zainteresowaniami (`interests`) o
 
 ## 6. Diagram Architektury
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant UI as Dashboard Hub (Web UI)
-    participant API as Moduł API (routes.js)
-    participant DB as PostgreSQL (deals-postgres)
-    participant W as Workflow A (Zbieranie n8n)
+```plantuml
+@startuml
+autonumber
+participant "Dashboard Hub (Web UI)" as UI
+participant "Moduł API (routes.js)" as API
+participant "PostgreSQL (deals-postgres)" as DB
+participant "Workflow A (Zbieranie n8n)" as W
 
-    UI->>API: POST /api/proc_002_ai_newsletter/feeds (nowy feed)
-    API->>DB: INSERT INTO newsletter_feeds ... ON CONFLICT
-    DB-->>API: 200 OK (Zapisano)
-    API-->>UI: Aktualizacja tabeli źródeł
-    W->>DB: SELECT feed_url, interests FROM newsletter_feeds JOIN newsletter_categories WHERE is_active=true
-    DB-->>W: Lista aktywnych feedów do monitorowania
+UI -> API : POST /api/proc_002_ai_newsletter/feeds (nowy feed)
+API -> DB : INSERT INTO newsletter_feeds ... ON CONFLICT
+DB --> API : 200 OK (Zapisano)
+API --> UI : Aktualizacja tabeli źródeł
+W -> DB : SELECT feed_url, interests FROM newsletter_feeds JOIN newsletter_categories WHERE is_active=true
+DB --> W : Lista aktywnych feedów do monitorowania
+@enduml
 ```
 

@@ -83,27 +83,30 @@ Moduł procesu instalowany jest w katalogu `tools/dashboard/modules/proc_002_ai_
 
 ## 6. Diagram Architektury Modułu
 
-```mermaid
-flowchart TD
-    subgraph Hub["Tools Dashboard Hub (:8080)"]
-        Core["hub-server.js + module-loader.js"]
-        SharedKit["/js/shared-kit.js"]
-    end
+```plantuml
+@startuml
+top to bottom direction
 
-    subgraph Module["Moduł: tools/dashboard/modules/proc_002_ai_newsletter/"]
-        Manifest["manifest.json"]
-        Routes["routes.js (/api/proc_002_ai_newsletter/*)"]
-        UI["public/index.html (Vanilla JS + Tailwind Dark)"]
-    end
+package "Tools Dashboard Hub (:8080)" {
+  [hub-server.js + module-loader.js]
+  [/js/shared-kit.js]
+}
 
-    subgraph Backend["Zasoby Środowiska"]
-        PG[("PostgreSQL (newsletter_articles)")]
-        N8N["n8n Webhooks (Generate / Send)"]
-    end
+package "Moduł: tools/dashboard/modules/proc_002_ai_newsletter/" as Module {
+  [manifest.json]
+  [routes.js (/api/proc_002_ai_newsletter/*)] as Routes
+  [public/index.html (Vanilla JS + Tailwind Dark)] as UI
+}
 
-    Core --> Module
-    UI --> Routes
-    Routes --> PG
-    Routes --> N8N
+package "Zasoby Środowiska" {
+  database "PostgreSQL (newsletter_articles)" as PG
+  [n8n Webhooks (Generate / Send)] as N8N
+}
+
+[hub-server.js + module-loader.js] --> Module : rejestracja modułu
+UI --> Routes : zapytania API
+Routes --> PG : SQL
+Routes --> N8N : wywołanie webhooków
+@enduml
 ```
 

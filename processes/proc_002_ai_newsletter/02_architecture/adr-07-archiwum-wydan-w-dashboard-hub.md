@@ -79,20 +79,21 @@ ORDER BY sent_at DESC;
 
 ## 6. Diagram Interakcji
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant UI as Dashboard Hub (Alpine.js)
-    participant API as Moduł API (routes.js)
-    participant DB as PostgreSQL (newsletter_editions)
+```plantuml
+@startuml
+autonumber
+participant "Dashboard Hub (Alpine.js)" as UI
+participant "Moduł API (routes.js)" as API
+participant "PostgreSQL (newsletter_editions)" as DB
 
-    UI->>API: GET /api/proc_002_ai_newsletter/editions
-    API->>DB: SELECT id, subject, articles_count, recipient_count, sent_at
-    DB-->>API: Lista rekordów (bez html_body)
-    API-->>UI: 200 OK (Tabela wydań)
-    UI->>API: GET /api/proc_002_ai_newsletter/editions/:id
-    API->>DB: SELECT html_body WHERE id = :id
-    DB-->>API: Pełna treść HTML
-    API-->>UI: 200 OK -> Modal z iframe
+UI -> API : GET /api/proc_002_ai_newsletter/editions
+API -> DB : SELECT id, subject, articles_count, recipient_count, sent_at
+DB --> API : Lista rekordów (bez html_body)
+API --> UI : 200 OK (Tabela wydań)
+UI -> API : GET /api/proc_002_ai_newsletter/editions/:id
+API -> DB : SELECT html_body WHERE id = :id
+DB --> API : Pełna treść HTML
+API --> UI : 200 OK -> Modal z iframe
+@enduml
 ```
 
