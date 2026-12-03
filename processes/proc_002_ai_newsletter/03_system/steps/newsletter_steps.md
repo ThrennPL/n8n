@@ -61,6 +61,11 @@ Struktura procesu podzielona jest na 3 pasy wykonawcze:
 
 ### Diagram Przepływu Kroków (PlantUML)
 
+![Diagram 1](diagrams/newsletter_steps-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 top to bottom direction
@@ -103,6 +108,8 @@ DB ..> [C.1 Trigger & Fetch Approved] : pobranie
 [C.6 Mark Articles SENT in PostgreSQL] ..> DB : aktualizacja SENT
 @enduml
 ```
+
+</details>
 
 ---
 

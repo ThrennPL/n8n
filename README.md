@@ -26,23 +26,39 @@ Tradycyjne tworzenie automatyzacji w edytorach No-Code/Low-Code często prowadzi
 
 Każdy proces biznesowy w repozytorium realizowany jest w ścisłej sekwencji 4 faz. Żadna faza nie może zostać pominięta ani zrealizowana przed formalnym zatwierdzeniem fazy poprzedzającej:
 
-```plantuml
+![Diagram 1](diagrams/README-1.svg)
 
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
+```plantuml
 @startuml
 left to right direction
 
-[Źródła (raw/)\nAppend-Only] --> [01_business\nHLD, R-xx, KPI] : brief i wywiady
-[01_business\nHLD, R-xx, KPI] --> [Bramka 1: Audit & Accept] : review.md
-[Bramka 1: Audit & Accept] --> [02_architecture\nADR, Idempotencja] : ACCEPTED
-[02_architecture\nADR, Idempotencja] --> [Bramka 2: Audit & Accept] : review.md
-[Bramka 2: Audit & Accept] --> [03_system\nKroki, Schemas, Prompty] : ACCEPTED
-[03_system\nKroki, Schemas, Prompty] --> [Bramka 3: Audit & Accept] : review.md
-[Bramka 3: Audit & Accept] --> [04_development\nWorkflow JSON, SQL, Testy, Runbooki] : ACCEPTED
-[04_development\nWorkflow JSON, SQL, Testy, Runbooki] --> [Bramka 4: Sanitize & Deploy] : run-tests.ps1
-[Bramka 4: Sanitize & Deploy] --> [Wdrożenie Produkcyjne] : 0 naruszeń
-@enduml
+component "Źródła (raw/)\nAppend-Only" as Raw
+component "01_business\nHLD, R-xx, KPI" as F1
+component "Bramka 1: Audit & Accept" as G1
+component "02_architecture\nADR, Idempotencja" as F2
+component "Bramka 2: Audit & Accept" as G2
+component "03_system\nKroki, Schemas, Prompty" as F3
+component "Bramka 3: Audit & Accept" as G3
+component "04_development\nWorkflow JSON, SQL, Testy, Runbooki" as F4
+component "Bramka 4: Sanitize & Deploy" as G4
+component "Wdrożenie Produkcyjne" as Prod
 
+Raw --> F1 : brief i wywiady
+F1 --> G1 : review.md
+G1 --> F2 : ACCEPTED
+F2 --> G2 : review.md
+G2 --> F3 : ACCEPTED
+F3 --> G3 : review.md
+G3 --> F4 : ACCEPTED
+F4 --> G4 : run-tests.ps1
+G4 --> Prod : 0 naruszeń
+@enduml
 ```
+
+</details>
 
 | Faza | Zakres i Artefakty | Szablony | Bramka Jakościowa (Quality Gate) |
 |---|---|---|---|
@@ -139,6 +155,11 @@ n8n/
 
 Centralny portal operatorski [**`tools/dashboard/`**](tools/dashboard/README.md) konsoliduje interfejsy graficzne wszystkich procesów biznesowych pod wspólnym adresem **`http://localhost:8080`**. Zgodnie ze standardem architektonicznym [`.agent/rules/operator-dashboard-standard.md`](.agent/rules/operator-dashboard-standard.md), interfejsy procesów są tworzone jako wtyczki (*plug-in modules*) zasilające wspólny launcher.
 
+![Diagram 2](diagrams/README-2.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 top to bottom direction
@@ -159,6 +180,8 @@ Mod1 --> N8N : webhooks / API
 Mod2 --> N8N : webhooks / API
 @enduml
 ```
+
+</details>
 
 ### Dostępne Moduły w Portalu:
 * **[Deals Radar ➔](http://localhost:8080/modules/proc_001_deals_radar/):** Monitoring okazji AI/Tech, zarządzanie regułami powiadomień Telegram, konfiguracja suwaków progu Deal Score, dynamiczne definiowanie kategorii (Narzędzia, Żywność, Moda itp.) oraz inspekcja ofert z nadpisywaniem ręcznym (*Manual Override*).
@@ -195,6 +218,11 @@ powershell -File tools/indexer/build-index.ps1
 
 W tym środowisku **użytkownik nie pisze specyfikacji ani nie tworzy ręcznie katalogów**. Człowiek przychodzi z pomysłem biznesowym, a **Agent AI (Hermes / Antigravity)** przejmuje rolę inżyniera prowadzącego, samodzielnie dbając o strukturę projektu i bezpiecznie przeprowadzając użytkownika przez pełen cykl **SDLC**:
 
+![Diagram 3](diagrams/README-3.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 autonumber
@@ -219,6 +247,8 @@ A -> N : Automatyczny deploy do instancji n8n i testy integracyjne
 A -> U : Gotowy, przetestowany proces produkcyjny + Panel Operatorski
 @enduml
 ```
+
+</details>
 
 ### Przebieg współpracy krok po kroku:
 

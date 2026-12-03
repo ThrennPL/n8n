@@ -41,7 +41,6 @@ Format specyfikacji kroków w n8n. Każdy krok stanowi atomową jednostkę przet
 
 ```plantuml
 @startuml
-top to bottom direction
 |Trigger / System|
 start
 :N.1 Nazwa Kroku 1;

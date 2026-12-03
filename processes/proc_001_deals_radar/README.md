@@ -28,6 +28,11 @@ Ręczne przeszukiwanie forów i agregatorów w poszukiwaniu rzadkich okazji tech
 
 Proces składa się z 5 niezależnych mikroprocesów połączonych wspólnym stanem w bazie PostgreSQL:
 
+![Diagram 1](diagrams/README-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 top to bottom direction
@@ -66,6 +71,8 @@ package "Workflow D & E: Drainer i Retencja" {
 [PostgreSQL: EVALUATED] ..> [Odczyt CATEGORIES_CONFIG] : kolejka EVALUATED
 @enduml
 ```
+
+</details>
 
 ---
 

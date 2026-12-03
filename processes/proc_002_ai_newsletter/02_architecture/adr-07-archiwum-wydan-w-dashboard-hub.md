@@ -79,6 +79,11 @@ ORDER BY sent_at DESC;
 
 ## 6. Diagram Interakcji
 
+![Diagram 1](diagrams/adr-07-archiwum-wydan-w-dashboard-hub-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 autonumber
@@ -96,4 +101,6 @@ DB --> API : Pełna treść HTML
 API --> UI : 200 OK -> Modal z iframe
 @enduml
 ```
+
+</details>
 

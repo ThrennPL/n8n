@@ -83,6 +83,11 @@ Moduł procesu instalowany jest w katalogu `tools/dashboard/modules/proc_002_ai_
 
 ## 6. Diagram Architektury Modułu
 
+![Diagram 1](diagrams/adr-03-modul-operatorski-dashboard-hub-hitl-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 top to bottom direction
@@ -109,4 +114,6 @@ Routes --> PG : SQL
 Routes --> N8N : wywołanie webhooków
 @enduml
 ```
+
+</details>
 

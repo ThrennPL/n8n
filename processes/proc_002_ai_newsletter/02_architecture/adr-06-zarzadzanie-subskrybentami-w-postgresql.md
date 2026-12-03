@@ -81,6 +81,11 @@ CREATE TABLE IF NOT EXISTS newsletter_subscribers (
 
 ## 6. Diagram Sekwencji Dystrybucji
 
+![Diagram 1](diagrams/adr-06-zarzadzanie-subskrybentami-w-postgresql-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 autonumber
@@ -101,4 +106,6 @@ W -> DB : Mark Articles SENT & Insert Edition (recipient_count)
 DB --> W : Zapisano stan
 @enduml
 ```
+
+</details>
 

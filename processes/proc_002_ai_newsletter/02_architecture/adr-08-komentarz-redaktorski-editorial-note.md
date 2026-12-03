@@ -65,6 +65,11 @@ Wymagania:
 
 ## 5. Architektura Przepływu Danych
 
+![Diagram 1](diagrams/adr-08-komentarz-redaktorski-editorial-note-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 autonumber
@@ -81,4 +86,6 @@ W -> W : Render Email HTML (wstrzyknięcie notatki)
 W -> DB : INSERT INTO newsletter_editions (..., editorial_note)
 @enduml
 ```
+
+</details>
 

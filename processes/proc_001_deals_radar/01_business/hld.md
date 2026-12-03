@@ -114,9 +114,13 @@ Zautomatyzowane pozyskiwanie z wyselekcjonowanych źródeł, natychmiastowy heur
 
 ## 6. Diagram Przebiegu Biznesowego (High-Level Process Flow)
 
+![Diagram 1](diagrams/hld-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
-top to bottom direction
 start
 if (Źródło kanału) then (Kanały Szybkie: co 15 min)
   :Pepper, MyDealz, Łowcy Gier, buildapcsales;
@@ -141,6 +145,8 @@ else (Czysty kandydat technologiczny)
 endif
 @enduml
 ```
+
+</details>
 
 ---
 

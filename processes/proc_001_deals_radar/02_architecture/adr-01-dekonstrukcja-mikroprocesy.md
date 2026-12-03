@@ -73,6 +73,11 @@ Uzasadnienie: Rozwiązanie gwarantuje, że chwilowa niedostępność zewnętrzne
 
 ## 6. Diagram Architektury Przepływu (PlantUML)
 
+![Diagram 1](diagrams/adr-01-dekonstrukcja-mikroprocesy-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 top to bottom direction
@@ -102,4 +107,6 @@ package "Mikro-proces C: Notification & Action Router" {
 }
 @enduml
 ```
+
+</details>
 

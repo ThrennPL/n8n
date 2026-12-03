@@ -70,6 +70,11 @@ IsReady = (ApprovedCount >= 12) AND (SourcesCount >= 3) AND (CooldownHours >= 48
 
 ## 6. Diagram Sekwencji Decyzyjnej
 
+![Diagram 1](diagrams/adr-05-inteligentny-alert-gotowosci-wydania-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 autonumber
@@ -89,4 +94,6 @@ UI -> N8N : POST /webhook/dispatch (test_mode=false)
 N8N -> DB : UPDATE status='SENT', sent_at=NOW()
 @enduml
 ```
+
+</details>
 

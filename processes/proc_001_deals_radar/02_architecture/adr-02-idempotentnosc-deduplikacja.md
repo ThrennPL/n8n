@@ -74,6 +74,11 @@ Uzasadnienie: Najbardziej wydajna i niezawodna metoda eliminacji powtórzeń, ca
 
 ## 6. Diagram Sekwencji Normalizacji i Deduplikacji (PlantUML)
 
+![Diagram 1](diagrams/adr-02-idempotentnosc-deduplikacja-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 autonumber
@@ -95,4 +100,6 @@ else Hash nie istnieje (Nowa okazja)
 end
 @enduml
 ```
+
+</details>
 

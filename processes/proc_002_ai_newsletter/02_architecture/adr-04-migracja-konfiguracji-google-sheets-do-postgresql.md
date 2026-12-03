@@ -67,6 +67,11 @@ Wszystkie 10 kategorii wraz ze szczegółowymi zainteresowaniami (`interests`) o
 
 ## 6. Diagram Architektury
 
+![Diagram 1](diagrams/adr-04-migracja-konfiguracji-google-sheets-do-postgresql-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 autonumber
@@ -83,4 +88,6 @@ W -> DB : SELECT feed_url, interests FROM newsletter_feeds JOIN newsletter_categ
 DB --> W : Lista aktywnych feedów do monitorowania
 @enduml
 ```
+
+</details>
 

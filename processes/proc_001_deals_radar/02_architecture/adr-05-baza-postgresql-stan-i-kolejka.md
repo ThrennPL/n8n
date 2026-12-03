@@ -102,6 +102,11 @@ CREATE INDEX idx_deals_score ON deals(deal_score);
 
 ## 6. Diagram Architektury Przepływu Danych w Bazie (PlantUML)
 
+![Diagram 1](diagrams/adr-05-baza-postgresql-stan-i-kolejka-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 top to bottom direction
@@ -147,4 +152,6 @@ package "Mikro-proces C: Router Powiadomień" {
 [Digest Planka (50-79)] --> [Status: NOTIFIED] : UPDATE status='NOTIFIED'
 @enduml
 ```
+
+</details>
 

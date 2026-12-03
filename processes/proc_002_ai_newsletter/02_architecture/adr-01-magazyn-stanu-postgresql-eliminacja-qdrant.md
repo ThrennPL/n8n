@@ -97,6 +97,11 @@ Qdrant zostaje całkowicie wyeliminowany z potoku przetwarzania newslettera. Art
 
 ## 6. Diagram Architektury Danych
 
+![Diagram 1](diagrams/adr-01-magazyn-stanu-postgresql-eliminacja-qdrant-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 entity "newsletter_articles" {
@@ -126,4 +131,6 @@ entity "newsletter_editions" {
 }
 @enduml
 ```
+
+</details>
 

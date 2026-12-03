@@ -9,6 +9,16 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
+# Automatyczne renderowanie diagramow PlantUML -> SVG (jesli dostepny jest plantuml.jar)
+if command -v node >/dev/null 2>&1; then
+    node ./tools/diagrams/render-plantuml.mjs --if-available
+    if [ $? -ne 0 ]; then
+        echo "[COMMIT ODRZUCONY] Blad skladni w diagramie PlantUML!"
+        exit 1
+    fi
+    git add README.md processes/ 2>/dev/null || true
+fi
+
 # Automatyczna aktualizacja INDEX.md
 powershell -ExecutionPolicy Bypass -File ./tools/indexer/build-index.ps1
 git add INDEX.md 2>/dev/null || true

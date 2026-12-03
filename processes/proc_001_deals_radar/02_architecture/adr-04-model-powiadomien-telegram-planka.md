@@ -101,6 +101,11 @@ Oferta w ramach promocji Revolut / Samsung. Potwierdzone działanie przez 40+ u�
 
 ## 6. Diagram Sekwencji Routingu Powiadomień (PlantUML)
 
+![Diagram 1](diagrams/adr-04-model-powiadomien-telegram-planka-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 autonumber
@@ -122,4 +127,6 @@ else deal_score < 50
 end
 @enduml
 ```
+
+</details>
 

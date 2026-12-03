@@ -88,6 +88,11 @@ Równocześnie końcowa synteza wydania cotygodniowego wymaga modelu o dużym ok
 
 ## 6. Diagram Sekwencji Przetwarzania AI
 
+![Diagram 1](diagrams/adr-02-dwuetapowa-architektura-ai-routing-modeli-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 autonumber
@@ -113,4 +118,6 @@ Gmail --> Gmail : Wysłanie do subskrybentów (BCC)
 Gmail -> PG : UPDATE newsletter_articles SET sent_at = NOW()
 @enduml
 ```
+
+</details>
 

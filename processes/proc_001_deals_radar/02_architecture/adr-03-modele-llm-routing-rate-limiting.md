@@ -85,6 +85,11 @@ Ponadto:
 
 ## 6. Diagram Sekwencji Ewaluacji LLM z Fallbackiem (PlantUML)
 
+![Diagram 1](diagrams/adr-03-modele-llm-routing-rate-limiting-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 autonumber
@@ -104,3 +109,5 @@ end
 W -> W : Walidacja zgodności ze schematem deal_extracted
 @enduml
 ```
+
+</details>

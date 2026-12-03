@@ -52,6 +52,11 @@ risks: []
 
 ### Diagram Przepływu i Ułożenia Kroków (PlantUML)
 
+![Diagram 1](diagrams/deals_radar_steps-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
 top to bottom direction
@@ -90,6 +95,8 @@ package "Workflow D & E: Drainer i Retencja" {
 [B.3 Zapis statusu EVALUATED] ..> [C.1 Kwalifikacja wg CATEGORIES_CONFIG] : kolejka EVALUATED
 @enduml
 ```
+
+</details>
 
 ---
 

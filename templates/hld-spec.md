@@ -82,7 +82,6 @@ risks: []
 
 ```plantuml
 @startuml
-left to right direction
 start
 :Klient przesyła dokument;
 :Weryfikacja danych kontrahenta;

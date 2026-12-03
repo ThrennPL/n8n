@@ -104,9 +104,13 @@ Wdrożenie zautomatyzowanego, dwuetapowego potoku agregacji, preselekcji i synte
 
 ## 6. Diagram Przebiegu Biznesowego (High-Level Process Flow)
 
+![Diagram 1](diagrams/hld-1.svg)
+
+<details>
+<summary>Źródło diagramu (PlantUML)</summary>
+
 ```plantuml
 @startuml
-top to bottom direction
 
 partition "Przebieg Dzienny: Pozyskanie i Selekcja" {
   start
@@ -130,6 +134,8 @@ partition "Przebieg Tygodniowy: Kuracja i Wydanie" {
 }
 @enduml
 ```
+
+</details>
 
 ---
 
